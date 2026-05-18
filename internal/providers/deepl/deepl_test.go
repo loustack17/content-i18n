@@ -74,7 +74,7 @@ func TestCompileGlossaryEmpty(t *testing.T) {
 	}
 }
 
-func TestDeeplLangCode(t *testing.T) {
+func TestDeeplTargetLangCode(t *testing.T) {
 	tests := []struct {
 		input string
 		want  string
@@ -95,9 +95,9 @@ func TestDeeplLangCode(t *testing.T) {
 	}
 
 	for _, tt := range tests {
-		got := deeplLangCode(tt.input)
+		got := deeplTargetLangCode(tt.input)
 		if got != tt.want {
-			t.Errorf("deeplLangCode(%q) = %q, want %q", tt.input, got, tt.want)
+			t.Errorf("deeplTargetLangCode(%q) = %q, want %q", tt.input, got, tt.want)
 		}
 	}
 }
@@ -114,5 +114,27 @@ func TestTranslateBatchEmpty(t *testing.T) {
 	}
 	if len(result) != 0 {
 		t.Fatalf("expected empty result, got %v", result)
+	}
+}
+
+
+func TestDeeplSourceLangCode(t *testing.T) {
+	tests := []struct {
+		input string
+		want  string
+	}{
+		{"zh-TW", "ZH"},
+		{"ZH-TW", "ZH"},
+		{"zh-CN", "ZH"},
+		{"ZH-CN", "ZH"},
+		{"zh", "ZH"},
+		{"en", "EN-US"},
+	}
+
+	for _, tt := range tests {
+		got := deeplSourceLangCode(tt.input)
+		if got != tt.want {
+			t.Errorf("deeplSourceLangCode(%q) = %q, want %q", tt.input, got, tt.want)
+		}
 	}
 }

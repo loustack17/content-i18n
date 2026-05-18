@@ -62,8 +62,8 @@ func (p *Provider) Available() bool {
 }
 
 func (p *Provider) Translate(text string, sourceLang string, targetLang string) (string, error) {
-	lang := deeplLangCode(targetLang)
-	srcLang := deeplLangCode(sourceLang)
+	lang := deeplTargetLangCode(targetLang)
+	srcLang := deeplSourceLangCode(sourceLang)
 
 	reqBody := TranslateRequest{
 		Text:       []string{text},
@@ -112,8 +112,8 @@ func (p *Provider) TranslateBatch(texts []string, sourceLang string, targetLang 
 		return []string{}, nil
 	}
 
-	lang := deeplLangCode(targetLang)
-	srcLang := deeplLangCode(sourceLang)
+	lang := deeplTargetLangCode(targetLang)
+	srcLang := deeplSourceLangCode(sourceLang)
 
 	reqBody := TranslateRequest{
 		Text:       texts,
@@ -168,7 +168,17 @@ func CompileGlossary(entries []GlossaryEntry) string {
 	return strings.TrimSuffix(b.String(), "\n")
 }
 
-func deeplLangCode(lang string) string {
+func deeplSourceLangCode(lang string) string {
+	lang = strings.ToUpper(lang)
+	switch lang {
+	case "ZH-TW", "ZH-CN", "ZH":
+		return "ZH"
+	default:
+		return deeplTargetLangCode(lang)
+	}
+}
+
+func deeplTargetLangCode(lang string) string {
 	lang = strings.ToUpper(lang)
 	switch lang {
 	case "EN":
