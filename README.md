@@ -37,6 +37,26 @@ The repo has three layers:
 
 CLI and MCP stay thin. Core owns the workflow rules.
 
+## Install
+
+### A. go install (recommended)
+
+```bash
+go install github.com/loustack17/content-i18n/cmd/content-i18n@latest
+content-i18n version
+```
+
+### B. manual install from source
+
+```bash
+git clone https://github.com/loustack17/content-i18n.git
+cd content-i18n
+go build -o ./content-i18n ./cmd/content-i18n
+./content-i18n version
+```
+
+Move the binary to your PATH if desired.
+
 ## Before you start
 
 You need:
@@ -54,18 +74,11 @@ Example configs live under:
 
 ## Quick start
 
-First build or install the tool once:
-
-```bash
-cd /path/to/content-i18n
-go build -o /tmp/content-i18n ./cmd/content-i18n
-```
-
-Then move to the consumer repo and scaffold the starter files there:
+After installing the tool (see [Install](#install)), scaffold starter files in your consumer repo:
 
 ```bash
 cd /path/to/consumer-repo
-/tmp/content-i18n init --type hugo --output ./content-i18n.yaml
+content-i18n init --type hugo --output ./content-i18n.yaml
 ```
 
 That creates:
@@ -76,22 +89,17 @@ That creates:
 Then run a basic status check from the consumer repo:
 
 ```bash
-/tmp/content-i18n status --config ./content-i18n.yaml
-```
-
-If you install the binary into your PATH, the same flow becomes:
-
-```bash
-cd /path/to/consumer-repo
-content-i18n init --type hugo --output ./content-i18n.yaml
 content-i18n status --config ./content-i18n.yaml
 ```
+
+If you built the binary locally instead of installing it into your PATH, replace `content-i18n` with your local binary path, for example `/tmp/content-i18n`.
 
 ## Main CLI commands
 
 ```bash
 content-i18n init --type hugo --output ./content-i18n.yaml
 content-i18n init --type generic-markdown --output ./content-i18n.yaml
+content-i18n version
 content-i18n status --config content-i18n.yaml
 content-i18n prepare --config content-i18n.yaml --file <source.md> --to <lang>
 content-i18n review --config content-i18n.yaml --file <target.md> --source <source.md>
@@ -189,6 +197,7 @@ internal/providers/google/ Google provider
 internal/structure/        shared structure analysis helpers
 internal/translator/       code/inline protection helpers
 internal/validator/        fidelity/content validation
+internal/version/          build-time version metadata
 examples/                  runnable example configs
 schemas/                   JSON schema for config
 ```

@@ -10,6 +10,7 @@ import (
 	"github.com/loustack17/content-i18n/internal/config"
 	"github.com/loustack17/content-i18n/internal/core"
 	"github.com/loustack17/content-i18n/internal/mcp"
+	"github.com/loustack17/content-i18n/internal/version"
 )
 
 func main() {
@@ -58,6 +59,8 @@ func main() {
 		runTranslateBatch(args)
 	case "init":
 		runInit(args)
+	case "version":
+		fmt.Println(version.Print())
 	case "help":
 		printUsage()
 	default:
@@ -72,7 +75,7 @@ var knownCommands = map[string]bool{
 	"validate-content": true, "validate-site": true, "mcp": true,
 	"prepare": true, "review": true, "repair-plan": true,
 	"next": true, "batch-status": true, "sync-status": true,
-	"translate-batch": true, "init": true, "help": true,
+	"translate-batch": true, "init": true, "version": true, "help": true,
 }
 
 func parseCommand(args []string) (string, []string) {
@@ -92,7 +95,7 @@ func parseCommand(args []string) (string, []string) {
 }
 
 func printUsage() {
-	fmt.Println("usage: content-i18n [--config path] <status|list|plan|apply-work|validate-content|validate-site|prepare|review|repair-plan|next|batch-status|sync-status|translate-batch|init|mcp>")
+	fmt.Println("usage: content-i18n [--config path] <status|list|plan|apply-work|validate-content|validate-site|prepare|review|repair-plan|next|batch-status|sync-status|translate-batch|init|version|mcp>")
 }
 
 func loadConfig(configPath string) (*config.Config, error) {
