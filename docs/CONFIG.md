@@ -4,7 +4,7 @@
 
 `content-i18n.yaml` belongs in the consumer repo root.
 
-Support files created by `init`:
+Support files from `init`:
 
 ```text
 .content-i18n/glossary.yaml
@@ -43,10 +43,43 @@ content-i18n init --type generic-markdown --output ./content-i18n.yaml
 
 ## Path rules
 
-- YAML paths are consumer-relative
-- loader resolves them from config directory
+- paths are consumer-relative
+- loader resolves from config directory
 - source root must exist
 - target root can be created later
+
+## Provider secrets
+
+Set provider names in `content-i18n.yaml`.
+Keep secrets outside the repo.
+
+```yaml
+translation:
+  default_provider: deepl
+  fallback_providers:
+    - google
+    - ai-harness
+```
+
+### DeepL
+
+```text
+DEEPL_API_KEY
+DEEPL_API_URL   optional
+```
+
+### Google
+
+```text
+GOOGLE_APPLICATION_CREDENTIALS
+GOOGLE_CLOUD_PROJECT
+GOOGLE_TRANSLATE_LOCATION   optional
+```
+
+Rules:
+- keep secrets in OS environment variables or a local secret manager
+- keep Google service-account JSON outside the repo
+- never commit API keys, service-account JSON, or private env files
 
 ## Minimal example
 

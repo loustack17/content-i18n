@@ -2,13 +2,13 @@
 
 ## Core rules
 
-- Translate language only.
-- Preserve structure and technical fidelity.
-- Do not summarize, compress, or restructure.
-- Do not invent facts, examples, or commentary.
-- Do not fake completion by editing status files manually.
+- translate language only
+- preserve structure and technical fidelity
+- do not summarize, compress, or restructure
+- do not invent facts, examples, or commentary
+- do not fake completion by editing status files manually
 
-## Completion rules
+## Completion rule
 
 A file is complete only when:
 1. review or validation passes
@@ -36,33 +36,37 @@ A file is complete only when:
 
 ## Queue workflow
 
-Use:
 - `batch-status`
 - `next`
 
 ## Batch workflow
 
-Use:
 - `translate-batch`
 
 ## Agent rules
 
-Agents should:
+Do:
 - treat `content-i18n` as workflow authority
-- use MCP/CLI outputs instead of inventing completion rules
+- use MCP/CLI outputs as source of truth
 - stop and report real blockers
 
-Agents should not:
+Do not:
 - inspect internals first if public workflow is enough
 - work around validator conflicts by corrupting documents
 - claim completion without review and sync
 
-## Install/release rules
+## Secret handling
 
-Install paths:
+- keep provider secrets out of `content-i18n.yaml`
+- keep API keys and service-account files out of the repo
+- use environment variables or a local secret manager
+
+## Install and release
+
+Install:
 - `go install`
 - clone + build
 
-Release scope:
+Release:
 - source release only
-- no per-OS binary packaging in current release flow
+- no per-OS binary packaging

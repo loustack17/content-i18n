@@ -78,6 +78,12 @@ Batch:
 - queue = `batch-status` / `next`
 - orchestration = `translate-batch`
 
+## Secret handling
+
+- keep provider secrets out of `content-i18n.yaml`
+- use environment variables or local secret manager
+- never commit API keys or service-account files
+
 ## Verify
 
 ```bash
