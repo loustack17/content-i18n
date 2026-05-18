@@ -1,0 +1,136 @@
+# Architecture
+
+## Goal
+
+Translate documents across languages without changing structure or technical meaning.
+
+## Layers
+
+```text
+consumer repo
+  ├─ content roots
+  ├─ content-i18n.yaml
+  ├─ glossary
+  └─ style pack
+        │
+        ▼
+CLI / MCP
+        │
+        ▼
+internal/core
+  ├─ init
+  ├─ prepare/review/sync
+  ├─ queue
+  ├─ batch orchestration
+  └─ site validation entrypoint
+        │
+        ├─ validator
+        ├─ structure
+        ├─ frontmatter
+        ├─ content
+        └─ providers
+```
+
+## Boundaries
+
+Core owns:
+- config load/validate
+- content discovery
+- prepare/review/sync
+- queue and batch control
+- provider integration
+- CLI and MCP
+
+Core does not own:
+- consumer routing
+- theme behavior
+- runtime language switching
+- final editorial approval
+
+## Main flows
+
+### Init
+
+```text
+init
+  -> write content-i18n.yaml
+  -> write glossary
+  -> write style pack
+```
+
+### Single file
+
+```text
+source
+  -> prepare
+  -> external translation or manual edit
+  -> review
+  -> sync-status
+```
+
+### Queue
+
+```text
+discover source/target pairs
+  -> compare source hash with status sidecar
+  -> classify completed / stale / missing
+  -> expose next candidate
+```
+
+### Batch
+
+```text
+queue
+  -> prepare
+  -> translate or load target
+  -> review
+  -> validate
+  -> CJK check
+  -> sync-status
+```
+
+## Completion rule
+
+A file is complete only when:
+1. review or validation passes
+2. no leftover source-language prose remains where translation should exist
+3. `sync-status` succeeds
+
+## Validation scope
+
+- heading and section order
+- paragraph/list/table/blockquote shape
+- code block preservation
+- technical inline literal preservation
+- URL preservation
+- glossary and tone rules
+- omission checks
+
+## Queue state
+
+Derived from:
+- discovered source files
+- expected target files
+- `.content-i18n/status.json`
+
+States:
+- `completed`
+- `stale`
+- `missing`
+
+## MCP surface
+
+- `content_i18n_status`
+- `content_i18n_prepare_translation`
+- `content_i18n_review_translation`
+- `content_i18n_sync_status`
+- `content_i18n_translation_queue`
+- `content_i18n_translate_batch`
+- `content_i18n_validate_site`
+
+## Built-in starter types
+
+- `hugo`
+- `generic-markdown`
+
+Current site validation implementation is Hugo-oriented. Core engine is not.

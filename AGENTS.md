@@ -5,37 +5,51 @@
 Owns:
 - config
 - discovery
-- work packets
-- glossary/style enforcement
+- init
+- prepare/review/sync
 - validation
-- status/sync
+- status sidecar
 - queue
 - batch orchestration
 - CLI
 - MCP
 - provider adapters
+- release/version flow
 
 Does not own:
-- consumer routing/theme/runtime widgets
-- consumer-specific article logic
-- final human publication review
+- consumer routing
+- theme behavior
+- runtime language switching
+- final human editorial review
 
 ## Core rules
 
-- Fidelity-first: translate language only.
-- Preserve: heading order, section order, paragraph coverage, lists, tables, examples, references, code blocks, inline code, URLs, argument flow, style class.
-- Do not: summarize, compress, restructure, add facts/examples/commentary, change article genre.
-- Completion requires: validation pass + CJK clean + `sync-status` success.
-- Never fake completion with manual status edits.
-- `internal/core` = business-logic source of truth.
-- CLI/MCP = thin wrappers over core.
-- Hash-based staleness only. No mtime authority.
-- Preserve unknown frontmatter fields on write paths.
-- Do not silently swallow frontmatter parse/encode errors on official write paths.
+- translate language only
+- preserve structure and technical fidelity
+- do not summarize, compress, or restructure
+- do not invent facts, examples, or commentary
+- do not fake completion by editing status files manually
 
-## Public MCP surface
+## Completion rule
 
-Keep only:
+A file is complete only when:
+1. review or validation passes
+2. no leftover source-language prose remains where translation should exist
+3. `sync-status` succeeds
+
+## Preserve exactly
+
+- code blocks
+- technical inline code
+- URLs
+- commands
+- identifiers
+- API names
+- paths
+- error strings
+
+## MCP tools
+
 - `content_i18n_status`
 - `content_i18n_prepare_translation`
 - `content_i18n_review_translation`
@@ -44,11 +58,18 @@ Keep only:
 - `content_i18n_translate_batch`
 - `content_i18n_validate_site`
 
+## Built-in starter types
+
+- `hugo`
+- `generic-markdown`
+
+Current site validation implementation is Hugo-oriented. Core engine is not.
+
 ## Workflow
 
 Single file:
 1. prepare
-2. translate
+2. write target
 3. review
 4. fix until `ready_to_sync=true`
 5. sync-status
@@ -56,18 +77,6 @@ Single file:
 Batch:
 - queue = `batch-status` / `next`
 - orchestration = `translate-batch`
-- per file: prepare → translate → review → validate → CJK check → sync-status
-
-Provider modes:
-- `deepl` / `google` = provider-backed
-- `ai-harness` = external AI writes target, repo handles prepare/review/sync/orchestration
-- `auto` = DeepL then Google fallback
-
-## MCP design
-
-- Keep MCP split: server / defs / register / handlers / response helpers.
-- Prefer task-oriented tools, not overlapping low-level tools.
-- Queue/batch features should reduce agent freelancing.
 
 ## Verify
 
@@ -75,10 +84,4 @@ Provider modes:
 gofmt -w cmd internal
 go test ./...
 go build ./cmd/content-i18n
-```
-
-MCP changes:
-
-```bash
-npx -y @modelcontextprotocol/inspector -- go run ./cmd/content-i18n mcp --config examples/generic-markdown/content-i18n.yaml
 ```
