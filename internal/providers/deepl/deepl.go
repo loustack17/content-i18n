@@ -174,9 +174,11 @@ func deeplLangCode(lang string) string {
 	case "EN":
 		return "EN-US"
 	case "ZH-TW":
-		return "ZH"
+		return "ZH-HANT"
 	case "ZH-CN":
-		return "ZH"
+		return "ZH-HANS"
+	case "ZH":
+		return "ZH-HANS"
 	case "JA":
 		return "JA"
 	case "KO":
