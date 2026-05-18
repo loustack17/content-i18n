@@ -117,7 +117,6 @@ func TestTranslateBatchEmpty(t *testing.T) {
 	}
 }
 
-
 func TestDeeplSourceLangCode(t *testing.T) {
 	tests := []struct {
 		input string
