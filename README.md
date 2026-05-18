@@ -1,17 +1,20 @@
 # content-i18n
 
-Standalone fidelity-first translation tool.
+Fidelity-first translation tool with CLI and MCP.
 
 ## Scope
 
-Translates language only.
-Preserves structure, technical literals, references, and meaning.
+Owns:
+- translation workflow
+- validation
+- queue and batch orchestration
+- provider adapters
 
 Does not own:
 - consumer routing
 - theme behavior
 - runtime language switching
-- final human editorial review
+- final editorial review
 
 ## Install
 
@@ -33,7 +36,7 @@ go build -o ./content-i18n ./cmd/content-i18n
 
 ## First run
 
-In the consumer repo root:
+Run in the consumer repo root.
 
 ```bash
 content-i18n init --type hugo --output ./content-i18n.yaml
@@ -48,6 +51,42 @@ Built-in starter types:
 - `content-i18n.yaml`
 - `.content-i18n/glossary.yaml`
 - `.content-i18n/style/technical-english.yaml`
+
+## Provider setup
+
+Set provider names in `content-i18n.yaml`.
+Keep secrets out of the repo.
+
+```yaml
+translation:
+  default_provider: deepl
+  fallback_providers:
+    - google
+    - ai-harness
+```
+
+Secrets come from environment variables.
+
+### DeepL
+
+```text
+DEEPL_API_KEY
+DEEPL_API_URL   optional
+```
+
+### Google
+
+```text
+GOOGLE_APPLICATION_CREDENTIALS
+GOOGLE_CLOUD_PROJECT
+GOOGLE_TRANSLATE_LOCATION   optional
+```
+
+Cross-platform rule:
+- keep `content-i18n.yaml` in the consumer repo root
+- keep secrets in OS environment variables or a local secret manager
+- keep Google service-account JSON outside the repo
+- never commit API keys, service-account JSON, or private env files
 
 ## Commands
 

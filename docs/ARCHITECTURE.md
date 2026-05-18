@@ -34,7 +34,7 @@ internal/core
 ## Boundaries
 
 Core owns:
-- config load/validate
+- config load and validation
 - content discovery
 - prepare/review/sync
 - queue and batch control
@@ -46,6 +46,9 @@ Core does not own:
 - theme behavior
 - runtime language switching
 - final editorial approval
+
+Provider secrets are not stored in config.
+Runtime reads them from process environment.
 
 ## Main flows
 
@@ -85,7 +88,7 @@ queue
   -> translate or load target
   -> review
   -> validate
-  -> CJK check
+  -> leftover-source-language check
   -> sync-status
 ```
 
