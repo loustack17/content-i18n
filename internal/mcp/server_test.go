@@ -399,11 +399,8 @@ func TestAllResourcesRegistered(t *testing.T) {
 	for _, uri := range expected {
 		found := false
 		for _, spec := range specs {
-			switch d := spec.def.(type) {
-			case mcp.Resource:
-				if d.URI == uri {
-					found = true
-				}
+			if spec.def.URI == uri {
+				found = true
 			}
 		}
 		if !found {
