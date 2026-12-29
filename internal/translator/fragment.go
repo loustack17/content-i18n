@@ -18,6 +18,8 @@ type fragment struct {
 	translated string
 	hasLetters bool
 	tokens     []token
+	// refs holds the identifiers of the document's link reference definitions.
+	refs map[string]bool
 }
 
 // token is the Markdown behind a tag. A span has no close.
@@ -32,8 +34,8 @@ var (
 	escaper      = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;")
 )
 
-func encode(text string) *fragment {
-	f := &fragment{source: text}
+func encode(text string, refs map[string]bool) *fragment {
+	f := &fragment{source: text, refs: refs}
 	f.markup = f.encodeInline(text)
 	return f
 }
@@ -50,10 +52,17 @@ func (f *fragment) encodeInline(text string) string {
 			continue
 		}
 
-		if label, end := linkAt(rest); end > 0 {
-			f.paired(&b, "a", "[", label, rest[len(label)+1:end])
+		if label, end := f.linkAt(rest); end > 0 {
+			f.paired(&b, "a", "[", label, linkTarget(rest[:end], label))
 			i += end
 			continue
+		}
+		if rest[0] == '!' {
+			if label, end := f.linkAt(rest[1:]); end > 0 {
+				f.paired(&b, "i", "![", label, linkTarget(rest[1:end+1], label))
+				i += end + 1
+				continue
+			}
 		}
 
 		if strings.HasPrefix(rest, "**") {
@@ -93,7 +102,7 @@ func protectedLen(text string) int {
 	case text[0] == '`':
 		return codeSpanLen(text)
 	case strings.HasPrefix(text, "!["):
-		if _, end := linkAt(text[1:]); end > 0 {
+		if label, end := linkAt(text[1:]); end > 0 && strings.IndexFunc(label, unicode.IsLetter) < 0 {
 			return end + 1
 		}
 	case strings.HasPrefix(text, "[^"):
@@ -144,6 +153,31 @@ func linkAt(text string) (string, int) {
 		return "", 0
 	}
 	return text[1 : labelEnd-1], labelEnd + targetEnd
+}
+
+// linkAt also accepts [label] alone when the document defines that reference.
+func (f *fragment) linkAt(text string) (string, int) {
+	if label, end := linkAt(text); end > 0 {
+		return label, end
+	}
+	if n := bracketLen(text, '[', ']'); n > 2 && f.refs[refID(text[1:n-1])] {
+		return text[1 : n-1], n
+	}
+	return "", 0
+}
+
+// linkTarget returns what follows the label. [label][] and [label] refer to a
+// definition by their label, so the original label is spelled out.
+func linkTarget(link, label string) string {
+	target := link[len(label)+1:]
+	if target == "]" || target == "][]" {
+		return "][" + label + "]"
+	}
+	return target
+}
+
+func refID(label string) string {
+	return strings.ToLower(strings.Join(strings.Fields(label), " "))
 }
 
 func bracketLen(text string, open, close byte) int {

@@ -158,3 +158,25 @@ func TestMarkdown_DefinitionListsAndCodeInLists(t *testing.T) {
 		t.Fatalf("sent %q, want %q", strings.Join(p.sent, "|"), want)
 	}
 }
+
+func TestMarkdown_TranslatesImageDescriptions(t *testing.T) {
+	p := &fakeProvider{fn: func(s string) string { return strings.ReplaceAll(s, "部署畫面", "Deploy screen") }}
+	got, err := Markdown(p, "![部署畫面](圖.png \"t\")\n\n[![部署畫面](a.png)](/b) ![](c.png)\n", "zh-TW", "en")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "![Deploy screen](圖.png \"t\")\n\n[![Deploy screen](a.png)](/b) ![](c.png)\n"; got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+}
+
+func TestMarkdown_ReferenceLinksKeepTheirIdentifier(t *testing.T) {
+	p := &fakeProvider{fn: func(s string) string { return strings.ReplaceAll(s, "文件", "docs") }}
+	got, err := Markdown(p, "看[文件][]、[文件]、[文件][ref] 和 [文件x]\n\n[文件]: /docs\n[ref]: /ref\n", "zh-TW", "en")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "看[docs][文件]、[docs][文件]、[docs][ref] 和 [docsx]\n\n[文件]: /docs\n[ref]: /ref\n"; got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+}
