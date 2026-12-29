@@ -82,8 +82,8 @@ func Markdown(p Provider, body, sourceLang, targetLang string) (string, error) {
 
 var (
 	// Block markers in front of a line's text: quotes, headings, list items,
-	// task boxes, and footnote definitions.
-	prefixRe    = regexp.MustCompile(`^\s*(?:(?:>|#{1,6}\s|[-*+]\s|\d+[.)]\s|\[[ xX]\]\s|\[\^[^\]]+\]:\s)\s*)*`)
+	// task boxes, definitions, and footnotes.
+	prefixRe    = regexp.MustCompile(`^\s*(?:(?:>|#{1,6}\s|[-*+:]\s|\d+[.)]\s|\[[ xX]\]\s|\[\^[^\]]+\]:\s)\s*)*`)
 	quoteRe     = regexp.MustCompile(`^\s*(?:>\s?)+`)
 	listRe      = regexp.MustCompile(`^\s*(?:[-*+]|\d+[.)])\s`)
 	ruleRe      = regexp.MustCompile(`^\s*(?:=+|-{2,}|(?:[-*_]\s*){3,})\s*$`)
@@ -133,14 +133,16 @@ func (s *splitter) text(text string) {
 }
 
 func (s *splitter) run() {
-	inList, inTable, afterBlank := false, false, true
+	// listIndent is where the text of the current list item starts.
+	listIndent, inTable, afterBlank := 0, false, true
 	for i := 0; i < len(s.lines); {
 		if i > 0 {
 			s.copy("\n")
 		}
 		line := s.lines[i]
 		blank := strings.TrimSpace(line) == ""
-		indented := strings.HasPrefix(line, "    ") || strings.HasPrefix(line, "\t")
+		indent := indentWidth(line)
+		indentedCode := !blank && afterBlank && indent >= listIndent+4
 
 		if end := s.verbatimEnd(i); end > i {
 			s.copy(strings.Join(s.lines[i:end], "\n"))
@@ -148,9 +150,9 @@ func (s *splitter) run() {
 			continue
 		}
 
-		isRow := !blank && (s.isTableRow(i) || inTable && strings.Contains(line, "|"))
+		isRow := !blank && !indentedCode && (s.isTableRow(i) || inTable && strings.Contains(line, "|"))
 		switch {
-		case blank, s.isLiteral(i), afterBlank && indented && !inList:
+		case blank, indentedCode, s.isLiteral(i):
 			s.copy(line)
 			i++
 		case isRow:
@@ -160,15 +162,30 @@ func (s *splitter) run() {
 			i = s.paragraph(i)
 		}
 
-		if listRe.MatchString(line) {
-			inList = true
-		} else if !blank && !indented && !strings.HasPrefix(line, " ") {
-			inList = false
+		if marker := listRe.FindString(line); marker != "" && !indentedCode {
+			listIndent = indentWidth(marker) + len(strings.TrimSpace(marker)) + 1
+		} else if !blank && indent == 0 {
+			listIndent = 0
 		}
 		inTable = isRow || inTable && !blank && tableRuleRe.MatchString(line)
 		// Indented code may contain blank lines and spans several lines.
-		afterBlank = blank || afterBlank && indented && !inList
+		afterBlank = blank || indentedCode
 	}
+}
+
+func indentWidth(line string) int {
+	width := 0
+	for _, r := range line {
+		switch r {
+		case ' ':
+			width++
+		case '\t':
+			width += 4
+		default:
+			return width
+		}
+	}
+	return width
 }
 
 // verbatimEnd returns the line after a verbatim block starting at i, or i.

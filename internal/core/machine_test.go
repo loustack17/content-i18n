@@ -166,3 +166,22 @@ func TestMachine_ConvertsDraftForChineseTargets(t *testing.T) {
 		t.Fatalf("other targets must keep tags, got %v:\n%s", err, ja)
 	}
 }
+
+func TestSyncStatus_UsesConfiguredLanguageNotTargetMetadata(t *testing.T) {
+	dir := t.TempDir()
+	cfg := &config.Config{ConfigDir: dir}
+	cfg.Project.SourceLanguage = "en"
+	cfg.Project.TargetLanguages = []string{"zh-TW"}
+	cfg.Paths.Source = filepath.Join(dir, "en")
+	cfg.Paths.Targets = map[string]string{"zh-TW": filepath.Join(dir, "zh")}
+	source, target := filepath.Join(dir, "en", "a.md"), filepath.Join(dir, "zh", "a.md")
+	if err := writeFile(source, "---\ntitle: Deploy\n---\nWe deploy it.\n"); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeFile(target, "---\ntitle: 部署\nsource_lang: en\ntarget_lang: ja\ndraft: true\n---\n我们手动部署。\n"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := SyncStatus(cfg, target, source); err == nil || !strings.Contains(err.Error(), "Simplified") {
+		t.Fatalf("expected Simplified Chinese to be rejected, got %v", err)
+	}
+}

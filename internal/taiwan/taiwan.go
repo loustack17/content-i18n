@@ -153,7 +153,7 @@ func Convert(markdown string) string {
 
 var (
 	inlineCodeRe = regexp.MustCompile("`[^`]*`")
-	targetRe     = regexp.MustCompile(`\]\([^)\s]*|\b(?:src|href)=(?:"[^"]*"|'[^']*')|^\s*\[[^\]]+\]:\s*\S+`)
+	targetRe     = regexp.MustCompile(`\]\([^)\s]*|\]\[[^\]]*\]|\b(?:src|href)=(?:"[^"]*"|'[^']*')|^\s*\[[^\]]+\]:\s*\S+`)
 )
 
 // walk rebuilds Markdown from the results of fn, which gets one passage of a

@@ -143,3 +143,18 @@ func TestMarkdown_FenceOnListItemLine(t *testing.T) {
 		t.Fatalf("got %q, want %q", got, want)
 	}
 }
+
+func TestMarkdown_DefinitionListsAndCodeInLists(t *testing.T) {
+	doc := "術語\n: 定義\n: 第二個定義\n\n- 項目\n\n      縮排程式碼\n\n      第二行\n\n  段落\n\n    - 巢狀\n"
+	p := &fakeProvider{}
+	got, err := Markdown(p, doc, "zh-TW", "en")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != doc {
+		t.Fatalf("got %q, want %q", got, doc)
+	}
+	if want := "術語|定義|第二個定義|項目|段落|巢狀"; strings.Join(p.sent, "|") != want {
+		t.Fatalf("sent %q, want %q", strings.Join(p.sent, "|"), want)
+	}
+}
