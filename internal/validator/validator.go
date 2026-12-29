@@ -7,7 +7,6 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/loustack17/content-i18n/internal/content"
 	"github.com/loustack17/content-i18n/internal/frontmatter"
 	"github.com/loustack17/content-i18n/internal/structure"
 	"gopkg.in/yaml.v3"
@@ -143,8 +142,8 @@ func Validate(targetPath string, sourcePath string, opts *ValidateOptions) ([]Vi
 		}
 	}
 
-	sourceURLs := content.URLPattern.FindAllString(sourceContent, -1)
-	targetURLs := content.URLPattern.FindAllString(targetContent, -1)
+	sourceURLs := structure.URLs(sourceContent)
+	targetURLs := structure.URLs(targetContent)
 	sourceURLSet := make(map[string]bool)
 	for _, u := range sourceURLs {
 		sourceURLSet[u] = true
@@ -370,33 +369,7 @@ func checkStructure(source, target string) []Violation {
 		violations = append(violations, Violation{Field: "structure", Section: "headings", Message: fmt.Sprintf("target has %d H4 headings, source has %d", tgtH4, srcH4), SuggestedFix: "preserve heading hierarchy from source"})
 	}
 
-	srcHeadings := structure.ExtractHeadings(source)
-	tgtHeadings := structure.ExtractHeadings(target)
-	if len(srcHeadings) == len(tgtHeadings) {
-		for i := range srcHeadings {
-			srcNorm := structure.NormalizeHeadingText(srcHeadings[i])
-			tgtNorm := structure.NormalizeHeadingText(tgtHeadings[i])
-			if srcNorm == tgtNorm {
-				continue
-			}
-			srcWords := meaningfulHeadingWords(srcNorm)
-			tgtWords := meaningfulHeadingWords(tgtNorm)
-			common := 0
-			for _, sw := range srcWords {
-				for _, tw := range tgtWords {
-					if strings.EqualFold(sw, tw) {
-						common++
-						break
-					}
-				}
-			}
-			if common == 0 {
-				continue
-			}
-			violations = append(violations, Violation{Field: "structure", Section: "headings", Message: fmt.Sprintf("heading order mismatch at position %d: source has %q, target has %q", i+1, srcHeadings[i], tgtHeadings[i]), SuggestedFix: "preserve section order from source"})
-			break
-		}
-	}
+	violations = append(violations, checkHeadingOrder(structure.ExtractHeadings(source), structure.ExtractHeadings(target))...)
 
 	srcOL := len(structure.OLRe.FindAllString(srcBody, -1))
 	tgtOL := len(structure.OLRe.FindAllString(tgtBody, -1))
@@ -448,6 +421,49 @@ func checkStructure(source, target string) []Violation {
 	violations = append(violations, structure.CheckOmission(srcBody, tgtBody)...)
 
 	return violations
+}
+
+// checkHeadingOrder compares the words that survive translation, such as product
+// names. A heading is misplaced when it shares more of them with another target
+// heading than with its own. Reordering always misplaces at least two.
+func checkHeadingOrder(source, target []string) []Violation {
+	if len(source) != len(target) {
+		return nil
+	}
+	targetWords := make([]map[string]bool, len(target))
+	for i, heading := range target {
+		targetWords[i] = make(map[string]bool)
+		for _, w := range meaningfulHeadingWords(structure.NormalizeHeadingText(heading)) {
+			targetWords[i][w] = true
+		}
+	}
+
+	var misplaced []int
+	for i, heading := range source {
+		words := meaningfulHeadingWords(structure.NormalizeHeadingText(heading))
+		own := sharedWords(words, targetWords[i])
+		for _, other := range targetWords {
+			if sharedWords(words, other) > own {
+				misplaced = append(misplaced, i)
+				break
+			}
+		}
+	}
+	if len(misplaced) < 2 {
+		return nil
+	}
+	i := misplaced[0]
+	return []Violation{{Field: "structure", Section: "headings", Message: fmt.Sprintf("heading order mismatch at position %d: source has %q, target has %q", i+1, source[i], target[i]), SuggestedFix: "preserve section order from source"}}
+}
+
+func sharedWords(words []string, set map[string]bool) int {
+	shared := 0
+	for _, w := range words {
+		if set[w] {
+			shared++
+		}
+	}
+	return shared
 }
 
 func meaningfulHeadingWords(heading string) []string {

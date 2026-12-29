@@ -78,3 +78,20 @@ func TestLanguage_StyleFindingsAreAdvisory(t *testing.T) {
 		t.Fatalf("unexpected blocking violations: %v", v)
 	}
 }
+
+func TestURLs_CJKPunctuationIsNotPartOfTheURL(t *testing.T) {
+	source := "---\ntitle: 部署\nsource_lang: zh-TW\n---\n請看 https://example.com/a，然後部署。\n"
+	if v := blockingFor(t, enHeader+"See https://example.com/a, then deploy.\n", source); len(v) != 0 {
+		t.Fatalf("unexpected violations: %v", v)
+	}
+}
+
+func TestHeadingOrder_SharedProductNames(t *testing.T) {
+	source := []string{"## 用 Terraform 部署", "## 設定 Nginx", "## Terraform 的限制"}
+	if v := checkHeadingOrder(source, []string{"## Deploy with Terraform", "## Configure Nginx", "## Terraform limits"}); len(v) != 0 {
+		t.Fatalf("translated headings in order must pass: %v", v)
+	}
+	if v := checkHeadingOrder(source, []string{"## Configure Nginx", "## Deploy with Terraform", "## Terraform limits"}); len(v) != 1 {
+		t.Fatalf("expected swapped headings to be reported, got %v", v)
+	}
+}

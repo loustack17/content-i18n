@@ -1,36 +1,30 @@
 package google
 
 import (
-	"bytes"
 	"context"
-	"encoding/csv"
 	"fmt"
 	"os"
 	"strings"
+	"time"
+	"unicode/utf8"
 
 	translate "cloud.google.com/go/translate/apiv3"
 	translatepb "cloud.google.com/go/translate/apiv3/translatepb"
 )
 
+const (
+	maxStrings = 1024
+	// The documented recommendation per request; a longer text is sent alone.
+	chunkCodePoints = 5000
+	maxCodePoints   = 30000
+	requestTimeout  = 60 * time.Second
+)
+
 type Provider struct {
-	client   *translate.TranslationClient
-	project  string
-	location string
-}
-
-type GlossaryEntry struct {
-	Source string `yaml:"source"`
-	Target string `yaml:"target"`
-}
-
-type TranslationMetadata struct {
-	Provider   string
-	Quality    string
-	Reviewed   bool
-	Draft      bool
-	SourceLang string
-	TargetLang string
-	GlossaryID string
+	client        *translate.TranslationClient
+	translateText func(context.Context, *translatepb.TranslateTextRequest) (*translatepb.TranslateTextResponse, error)
+	project       string
+	location      string
 }
 
 func New() (*Provider, error) {
@@ -56,14 +50,13 @@ func New() (*Provider, error) {
 	}
 
 	return &Provider{
-		client:   client,
+		client: client,
+		translateText: func(ctx context.Context, req *translatepb.TranslateTextRequest) (*translatepb.TranslateTextResponse, error) {
+			return client.TranslateText(ctx, req)
+		},
 		project:  project,
 		location: location,
 	}, nil
-}
-
-func (p *Provider) Available() bool {
-	return p.client != nil
 }
 
 func (p *Provider) Close() error {
@@ -73,130 +66,70 @@ func (p *Provider) Close() error {
 	return nil
 }
 
-func (p *Provider) Translate(text string, sourceLang string, targetLang string) (string, error) {
-	return p.TranslateWithMetadata(text, sourceLang, targetLang, "")
-}
-
-func (p *Provider) TranslateWithMetadata(text string, sourceLang string, targetLang string, glossaryID string) (string, error) {
-	ctx := context.Background()
-	parent := fmt.Sprintf("projects/%s/locations/%s", p.project, p.location)
-
-	req := &translatepb.TranslateTextRequest{
-		Parent:             parent,
-		TargetLanguageCode: googleLangCode(targetLang),
-		MimeType:           "text/plain",
-		Contents:           []string{text},
-	}
-
-	if sourceLang != "" {
-		req.SourceLanguageCode = googleLangCode(sourceLang)
-	}
-
-	if glossaryID != "" {
-		req.GlossaryConfig = &translatepb.TranslateTextGlossaryConfig{
-			Glossary: fmt.Sprintf("%s/glossaries/%s", parent, glossaryID),
+func (p *Provider) TranslateBatch(texts []string, sourceLang string, targetLang string) ([]string, error) {
+	sizes := make([]int, len(texts))
+	for i, text := range texts {
+		sizes[i] = utf8.RuneCountInString(text)
+		if sizes[i] > maxCodePoints {
+			return nil, fmt.Errorf("text %d has %d code points, above the limit of %d", i, sizes[i], maxCodePoints)
 		}
 	}
 
-	resp, err := p.client.TranslateText(ctx, req)
-	if err != nil {
-		return "", fmt.Errorf("translate: %w", err)
+	translated := make([]string, 0, len(texts))
+	for start := 0; start < len(texts); {
+		end, size := start+1, sizes[start]
+		for end < len(texts) && end-start < maxStrings && size+sizes[end] <= chunkCodePoints {
+			size += sizes[end]
+			end++
+		}
+		chunk, err := p.translateChunk(texts[start:end], sourceLang, targetLang)
+		if err != nil {
+			return nil, err
+		}
+		translated = append(translated, chunk...)
+		start = end
 	}
 
-	translations := resp.GetTranslations()
-	if len(translations) == 0 {
-		return "", fmt.Errorf("no translation returned")
-	}
-
-	return translations[0].GetTranslatedText(), nil
+	return translated, nil
 }
 
-func (p *Provider) TranslateBatch(texts []string, sourceLang string, targetLang string) ([]string, error) {
-	if len(texts) == 0 {
-		return []string{}, nil
-	}
+func (p *Provider) translateChunk(texts []string, sourceLang string, targetLang string) ([]string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), requestTimeout)
+	defer cancel()
 
-	ctx := context.Background()
-	parent := fmt.Sprintf("projects/%s/locations/%s", p.project, p.location)
-
-	req := &translatepb.TranslateTextRequest{
-		Parent:             parent,
+	resp, err := p.translateText(ctx, &translatepb.TranslateTextRequest{
+		Parent:             fmt.Sprintf("projects/%s/locations/%s", p.project, p.location),
+		SourceLanguageCode: googleLangCode(sourceLang),
 		TargetLanguageCode: googleLangCode(targetLang),
-		MimeType:           "text/plain",
-		Contents:           texts,
-	}
-
-	if sourceLang != "" {
-		req.SourceLanguageCode = googleLangCode(sourceLang)
-	}
-
-	resp, err := p.client.TranslateText(ctx, req)
+		// HTML mode is what makes the API honour translate="no".
+		MimeType: "text/html",
+		Contents: texts,
+	})
 	if err != nil {
 		return nil, fmt.Errorf("translate: %w", err)
 	}
 
-	results := make([]string, len(resp.GetTranslations()))
-	for i, t := range resp.GetTranslations() {
-		results[i] = t.GetTranslatedText()
+	translations := resp.GetTranslations()
+	if len(translations) != len(texts) {
+		return nil, fmt.Errorf("google returned %d translations for %d texts", len(translations), len(texts))
 	}
 
-	return results, nil
-}
-
-func (p *Provider) CreateGlossary(ctx context.Context, glossaryID string, sourceLang string, targetLang string, entries []GlossaryEntry) error {
-	return fmt.Errorf("CreateGlossary requires pre-uploaded TSV to GCS; use existing glossary or upload gs://<bucket>/glossaries/<id>.tsv manually, then reference by glossaryID")
-}
-
-func CompileGlossary(entries []GlossaryEntry) string {
-	var b bytes.Buffer
-	w := csv.NewWriter(&b)
-	w.Comma = '\t'
-	for _, e := range entries {
-		_ = w.Write([]string{e.Source, e.Target})
+	translated := make([]string, len(translations))
+	for i, t := range translations {
+		translated[i] = t.GetTranslatedText()
 	}
-	w.Flush()
-	return strings.TrimSuffix(b.String(), "\n")
-}
-
-func DefaultMetadata(sourceLang string, targetLang string, glossaryID string) TranslationMetadata {
-	return TranslationMetadata{
-		Provider:   "google",
-		Quality:    "machine_draft",
-		Reviewed:   false,
-		Draft:      true,
-		SourceLang: sourceLang,
-		TargetLang: targetLang,
-		GlossaryID: glossaryID,
-	}
+	return translated, nil
 }
 
 func googleLangCode(lang string) string {
 	lang = strings.ToLower(lang)
 	switch lang {
-	case "zh-tw":
+	case "zh-tw", "zh-hant":
 		return "zh-TW"
 	case "zh-cn":
 		return "zh-CN"
-	case "en":
-		return "en"
-	case "ja":
-		return "ja"
-	case "ko":
-		return "ko"
-	case "de":
-		return "de"
-	case "fr":
-		return "fr"
-	case "es":
-		return "es"
 	case "pt-br":
 		return "pt-BR"
-	case "pt":
-		return "pt"
-	case "ru":
-		return "ru"
-	case "it":
-		return "it"
 	default:
 		return lang
 	}

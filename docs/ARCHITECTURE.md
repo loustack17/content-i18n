@@ -28,6 +28,7 @@ internal/core
         ├─ structure
         ├─ frontmatter
         ├─ content
+        ├─ translator (Markdown <-> provider markup)
         └─ providers
 ```
 
@@ -86,11 +87,11 @@ discover source/target pairs
 
 ```text
 queue
-  -> prepare
-  -> translate or load target
-  -> review
+  -> ai-harness: load the target written by the agent
+     deepl/google/auto: translate to a draft, next provider on failure
   -> validate
   -> leftover-source-language check
+  -> write target (machine providers)
   -> sync-status
 ```
 

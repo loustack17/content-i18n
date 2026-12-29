@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"github.com/loustack17/content-i18n/internal/config"
-	"github.com/loustack17/content-i18n/internal/content"
 	"github.com/loustack17/content-i18n/internal/structure"
 	"github.com/loustack17/content-i18n/prompts"
 )
@@ -109,7 +108,7 @@ func GenerateWorkPacket(cfg *config.Config, sourceFile string, targetLang string
 	sourceText := string(sourceData)
 	fp := structure.ComputeFingerprint(sourceText)
 	headings := structure.ExtractHeadings(sourceText)
-	urls := structure.UniqueStrings(content.URLPattern.FindAllString(sourceText, -1))
+	urls := structure.UniqueStrings(structure.URLs(sourceText))
 	meta := WorkMeta{
 		SourcePath:     sourceFile,
 		TargetLanguage: targetLang,

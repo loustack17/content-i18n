@@ -14,6 +14,7 @@ import (
 func setupBatchTest(t *testing.T) (string, *config.Config) {
 	t.Helper()
 	tmpDir := t.TempDir()
+	t.Chdir(tmpDir)
 
 	srcDir := filepath.Join(tmpDir, "src")
 	enDir := filepath.Join(tmpDir, "en")
@@ -177,7 +178,7 @@ CJK 中文 remain here.
 	}
 }
 
-func TestBatch_ContinueOnError(t *testing.T) {
+func TestBatch_ContinuesAfterFailure(t *testing.T) {
 	tmpDir, cfg := setupBatchTest(t)
 
 	src1 := filepath.Join(tmpDir, "src", "aaa.md")
@@ -205,8 +206,7 @@ CJK 中文 remain.
 `), 0644)
 
 	opts := core.BatchOptions{
-		Provider:        "ai-harness",
-		ContinueOnError: true,
+		Provider: "ai-harness",
 	}
 
 	report, err := core.TranslateBatch(cfg, opts)
@@ -306,6 +306,9 @@ func TestBatch_DryRun(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
+	if len(report.Planned) != 1 || report.Planned[0].SourcePath != src1 {
+		t.Fatalf("expected the file in planned, got %+v", report.Planned)
+	}
 	if len(report.Completed) != 0 {
 		t.Fatalf("expected 0 completed in dry-run, got %d", len(report.Completed))
 	}
@@ -383,125 +386,6 @@ Content translated here.
 		if !strings.Contains(content, field) {
 			t.Fatalf("expected frontmatter field %q preserved, got:\n%s", field, content)
 		}
-	}
-}
-
-type mockTranslator struct {
-	translateFn func(text, sourceLang, targetLang string) (string, error)
-}
-
-func (m *mockTranslator) Translate(text, sourceLang, targetLang string) (string, error) {
-	return m.translateFn(text, sourceLang, targetLang)
-}
-
-func TestBatch_InjectedTranslatorDeeplPath(t *testing.T) {
-	tmpDir, cfg := setupBatchTest(t)
-
-	src1 := filepath.Join(tmpDir, "src", "deepl.md")
-	tgt1 := filepath.Join(tmpDir, "en", "deepl.md")
-
-	writeSourceFile(t, src1)
-
-	mt := &mockTranslator{
-		translateFn: func(text, sourceLang, targetLang string) (string, error) {
-			return "## Heading\n\nTranslated by deepl.\n\n## Second\n\nMore translated content.", nil
-		},
-	}
-
-	opts := core.BatchOptions{
-		Provider:   "deepl",
-		Translator: mt,
-	}
-
-	report, err := core.TranslateBatch(cfg, opts)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-
-	if len(report.Completed) != 1 {
-		t.Fatalf("expected 1 completed, got %d: %+v", len(report.Completed), report.Failed)
-	}
-
-	data, err := os.ReadFile(tgt1)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(string(data), "Translated by deepl") {
-		t.Fatalf("expected deepl translation in target, got:\n%s", string(data))
-	}
-}
-
-func TestBatch_InjectedTranslatorGooglePath(t *testing.T) {
-	tmpDir, cfg := setupBatchTest(t)
-
-	src1 := filepath.Join(tmpDir, "src", "google.md")
-	tgt1 := filepath.Join(tmpDir, "en", "google.md")
-
-	writeSourceFile(t, src1)
-
-	mt := &mockTranslator{
-		translateFn: func(text, sourceLang, targetLang string) (string, error) {
-			return "## Heading\n\nTranslated by google.\n\n## Second\n\nMore translated content.", nil
-		},
-	}
-
-	opts := core.BatchOptions{
-		Provider:   "google",
-		Translator: mt,
-	}
-
-	report, err := core.TranslateBatch(cfg, opts)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-
-	if len(report.Completed) != 1 {
-		t.Fatalf("expected 1 completed, got %d: %+v", len(report.Completed), report.Failed)
-	}
-
-	data, err := os.ReadFile(tgt1)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(string(data), "Translated by google") {
-		t.Fatalf("expected google translation in target, got:\n%s", string(data))
-	}
-}
-
-func TestBatch_InjectedTranslatorAutoFallback(t *testing.T) {
-	tmpDir, cfg := setupBatchTest(t)
-
-	src1 := filepath.Join(tmpDir, "src", "auto.md")
-	tgt1 := filepath.Join(tmpDir, "en", "auto.md")
-
-	writeSourceFile(t, src1)
-
-	mt := &mockTranslator{
-		translateFn: func(text, sourceLang, targetLang string) (string, error) {
-			return "## Heading\n\nTranslated by auto.\n\n## Second\n\nMore translated content.", nil
-		},
-	}
-
-	opts := core.BatchOptions{
-		Provider:   "auto",
-		Translator: mt,
-	}
-
-	report, err := core.TranslateBatch(cfg, opts)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-
-	if len(report.Completed) != 1 {
-		t.Fatalf("expected 1 completed, got %d", len(report.Completed))
-	}
-
-	data, err := os.ReadFile(tgt1)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(string(data), "Translated by auto") {
-		t.Fatalf("expected auto translation in target, got:\n%s", string(data))
 	}
 }
 

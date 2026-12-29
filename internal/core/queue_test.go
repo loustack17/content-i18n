@@ -34,6 +34,7 @@ func writeStatus(t *testing.T, cfg *config.Config, entries map[string]string) {
 func setupQueueTest(t *testing.T) (string, *config.Config) {
 	t.Helper()
 	tmpDir := t.TempDir()
+	t.Chdir(tmpDir)
 
 	srcDir := filepath.Join(tmpDir, "src")
 	enDir := filepath.Join(tmpDir, "en")
