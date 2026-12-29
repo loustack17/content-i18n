@@ -5,21 +5,9 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/loustack17/content-i18n/internal/frontmatter"
 	"github.com/loustack17/content-i18n/internal/structure"
 	"github.com/loustack17/content-i18n/internal/taiwan"
 )
-
-// Blocking returns the violations that must be fixed before sync.
-func Blocking(violations []Violation) []Violation {
-	var out []Violation
-	for _, v := range violations {
-		if !v.Advisory {
-			out = append(out, v)
-		}
-	}
-	return out
-}
 
 func hasLangPrefix(lang, prefix string) bool {
 	lang = strings.ToLower(lang)
@@ -37,7 +25,8 @@ func UsesCJK(lang string) bool {
 	return IsChinese(lang) || hasLangPrefix(lang, "ja") || hasLangPrefix(lang, "ko")
 }
 
-func checkLanguage(doc frontmatter.Document, targetLang string) []Violation {
+func checkLanguage(d *document) []Violation {
+	doc, targetLang := d.target.doc, d.targetLang
 	var violations []Violation
 
 	if IsChinese(targetLang) {
