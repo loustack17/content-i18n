@@ -95,3 +95,30 @@ func TestHeadingOrder_SharedProductNames(t *testing.T) {
 		t.Fatalf("expected swapped headings to be reported, got %v", v)
 	}
 }
+
+func TestLanguage_FenceOnListItemLine(t *testing.T) {
+	code := "- ```sh\n  # 先登入\n  ```\n"
+	source := "---\ntitle: 部署\nsource_lang: zh-TW\n---\n" + code + "\n我們手動部署。\n\n```sh\nx\n```\n"
+	if v := blockingFor(t, enHeader+code+"\nWe deploy it by hand.\n\n```sh\nx\n```\n", source); len(v) != 0 {
+		t.Fatalf("unexpected violations: %v", v)
+	}
+	if v := blockingFor(t, enHeader+code+"\n我們手動部署。\n\n```sh\nx\n```\n", source); len(v) == 0 {
+		t.Fatal("leftover source text after the list must be reported")
+	}
+}
+
+func TestLanguage_SimplifiedInPreservedMetadataIsAdvisory(t *testing.T) {
+	header := strings.Replace(zhHeader, "draft: true\n", "draft: true\ntranslationKey: 软件安装\naliases: [/软件]\n", 1)
+	target := writeTemp(t, "target.md", header+"我們手動部署。\n")
+	v, err := Validate(target, "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(v) != 1 || !v[0].Advisory {
+		t.Fatalf("expected one advisory finding, got %v", v)
+	}
+	header = strings.Replace(zhHeader, "draft: true\n", "draft: true\nkeywords: [软件]\n", 1)
+	if v := blockingFor(t, header+"我們手動部署。\n", ""); len(v) != 1 {
+		t.Fatalf("Simplified in a translated field must block, got %v", v)
+	}
+}

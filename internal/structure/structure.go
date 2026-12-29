@@ -78,24 +78,28 @@ func StripFences(markdown string) string {
 	var out []string
 	fence := ""
 	for _, line := range strings.Split(markdown, "\n") {
-		trimmed := strings.TrimSpace(line)
-		if fence == "" {
-			if marker := FenceMarker(trimmed); marker != "" {
-				fence = marker
-				continue
+		if fence != "" {
+			if ClosesFence(line, fence) {
+				fence = ""
 			}
-			out = append(out, line)
 			continue
 		}
-		if ClosesFence(trimmed, fence) {
-			fence = ""
+		if fence = FenceMarker(line); fence == "" {
+			out = append(out, line)
 		}
 	}
 	return strings.Join(out, "\n")
 }
 
-// FenceMarker returns the marker of a trimmed line that opens a code fence.
+var (
+	// The quote and list markers a fence can follow.
+	containerRe = regexp.MustCompile(`^\s*(?:(?:>|[-*+]\s|\d+[.)]\s)\s*)*`)
+	quoteRe     = regexp.MustCompile(`^\s*(?:>\s*)*`)
+)
+
+// FenceMarker returns the marker of a line that opens a code fence, or "".
 func FenceMarker(line string) string {
+	line = line[len(containerRe.FindString(line)):]
 	for _, char := range []string{"`", "~"} {
 		n := len(line) - len(strings.TrimLeft(line, char))
 		if n >= 3 && !strings.Contains(line[n:], "`") {
@@ -105,8 +109,9 @@ func FenceMarker(line string) string {
 	return ""
 }
 
-// ClosesFence reports whether a trimmed line closes the fence opened by marker.
+// ClosesFence reports whether a line closes the fence opened by marker.
 func ClosesFence(line, marker string) bool {
+	line = strings.TrimSpace(line[len(quoteRe.FindString(line)):])
 	return strings.HasPrefix(line, marker) && strings.Trim(line, marker[:1]) == ""
 }
 

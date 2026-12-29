@@ -65,11 +65,23 @@ func UsesCJK(lang string) bool {
 	return isChinese(lang) || hasLangPrefix(lang, "ja") || hasLangPrefix(lang, "ko")
 }
 
-func checkLanguage(content string, doc frontmatter.Document, targetLang string) []Violation {
+func checkLanguage(doc frontmatter.Document, targetLang string) []Violation {
 	var violations []Violation
 
 	if isChinese(targetLang) {
-		violations = append(violations, checkSimplified(content)...)
+		prose := doc.Body
+		for _, key := range frontmatter.TranslatedKeys {
+			if value, ok := doc.RawMeta[key]; ok {
+				prose += "\n" + fmt.Sprint(value)
+			}
+		}
+		if found := checkSimplified(prose, "body"); len(found) > 0 {
+			violations = append(violations, found...)
+		} else if found := checkSimplified(doc.Frontmatter, "header"); len(found) > 0 {
+			// Only keys copied from the source, such as slug and aliases, are left.
+			found[0].Advisory = true
+			violations = append(violations, found...)
+		}
 	}
 
 	if UsesCJK(targetLang) {
@@ -107,7 +119,7 @@ func cjkLetterRatio(text string) float64 {
 
 const maxSimplifiedExamples = 10
 
-func checkSimplified(content string) []Violation {
+func checkSimplified(content string, section string) []Violation {
 	prose := structure.Prose(content)
 
 	var examples []string
@@ -130,7 +142,7 @@ func checkSimplified(content string) []Violation {
 	shown := strings.Join(examples[:min(len(examples), maxSimplifiedExamples)], ", ")
 	return []Violation{{
 		Field:        "language",
-		Section:      "body",
+		Section:      section,
 		Message:      fmt.Sprintf("%d Simplified Chinese form(s) found: %s", len(examples), shown),
 		SuggestedFix: "rewrite in Traditional Chinese (Taiwan)",
 	}}

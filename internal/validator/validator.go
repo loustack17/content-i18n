@@ -61,7 +61,7 @@ func Validate(targetPath string, sourcePath string, opts *ValidateOptions) ([]Vi
 	if opts != nil && opts.TargetLang != "" {
 		targetLang = opts.TargetLang
 	}
-	violations = append(violations, checkLanguage(targetContent, targetDoc, targetLang)...)
+	violations = append(violations, checkLanguage(targetDoc, targetLang)...)
 
 	if targetDoc.Metadata.SourceLang == "" {
 		violations = append(violations, Violation{Field: "language", Section: "header", Message: "source language metadata missing", SuggestedFix: "add source_lang to frontmatter"})
