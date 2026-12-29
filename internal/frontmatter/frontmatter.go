@@ -1,7 +1,6 @@
 package frontmatter
 
 import (
-	"bytes"
 	"fmt"
 	"strings"
 
@@ -52,34 +51,4 @@ func Split(markdown string) (Document, error) {
 		Metadata:    meta,
 		RawMeta:     raw,
 	}, nil
-}
-
-type ProviderMeta struct {
-	Provider string
-	Quality  string
-	Reviewed bool
-	Draft    bool
-}
-
-func InjectProviderMeta(doc Document, pm ProviderMeta) (string, error) {
-	if doc.RawMeta == nil {
-		doc.RawMeta = make(map[string]any)
-	}
-	doc.RawMeta["translation_provider"] = pm.Provider
-	doc.RawMeta["translation_quality"] = pm.Quality
-	doc.RawMeta["reviewed"] = pm.Reviewed
-	doc.RawMeta["draft"] = pm.Draft
-
-	var b bytes.Buffer
-	enc := yaml.NewEncoder(&b)
-	enc.SetIndent(2)
-	if err := enc.Encode(doc.RawMeta); err != nil {
-		enc.Close()
-		return "", fmt.Errorf("encode frontmatter: %w", err)
-	}
-	if err := enc.Close(); err != nil {
-		return "", fmt.Errorf("close YAML encoder: %w", err)
-	}
-
-	return "---\n" + strings.TrimSpace(b.String()) + "\n---\n" + doc.Body, nil
 }

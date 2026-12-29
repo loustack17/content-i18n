@@ -7,6 +7,7 @@ import (
 
 	"github.com/loustack17/content-i18n/internal/config"
 	"github.com/loustack17/content-i18n/internal/frontmatter"
+	"github.com/loustack17/content-i18n/internal/providers"
 	"github.com/loustack17/content-i18n/internal/structure"
 	"github.com/loustack17/content-i18n/internal/validator"
 )
@@ -39,7 +40,7 @@ type BatchOptions struct {
 	// Overwrite lets a machine provider replace an existing target.
 	Overwrite bool
 	// Providers replaces the providers created from the environment.
-	Providers []NamedProvider
+	Providers []providers.Named
 }
 
 func TranslateBatch(cfg *config.Config, opts BatchOptions) (*BatchReport, error) {
@@ -63,17 +64,17 @@ func TranslateBatch(cfg *config.Config, opts BatchOptions) (*BatchReport, error)
 		return report, nil
 	}
 
-	providers := opts.Providers
-	if names := providerNames(cfg, opts.Provider); providers == nil && len(names) > 0 {
-		providers, report.Warnings, err = openProviders(names)
+	machines := opts.Providers
+	if names := providerNames(cfg, opts.Provider); machines == nil && len(names) > 0 {
+		machines, report.Warnings, err = providers.Open(names)
 		if err != nil {
 			return nil, err
 		}
-		defer closeProviders(providers)
+		defer providers.Close(machines)
 	}
 
 	for i, entry := range entries {
-		result := processFile(cfg, entry, providers, opts.Overwrite)
+		result := processFile(cfg, entry, machines, opts.Overwrite)
 		switch result.Status {
 		case "completed":
 			report.Completed = append(report.Completed, result)
@@ -91,7 +92,7 @@ func TranslateBatch(cfg *config.Config, opts BatchOptions) (*BatchReport, error)
 	return report, nil
 }
 
-func processFile(cfg *config.Config, entry QueueEntry, providers []NamedProvider, overwrite bool) BatchFileResult {
+func processFile(cfg *config.Config, entry FileInfo, machines []providers.Named, overwrite bool) BatchFileResult {
 	result := BatchFileResult{
 		SourcePath: entry.SourcePath,
 		TargetPath: entry.TargetPath,
@@ -111,11 +112,11 @@ func processFile(cfg *config.Config, entry QueueEntry, providers []NamedProvider
 	}
 	hasTarget := len(strings.TrimSpace(string(existing))) > 0
 
-	if len(providers) > 0 {
+	if len(machines) > 0 {
 		if hasTarget && !overwrite {
 			return finish("pending", fmt.Errorf("target already exists, use overwrite to replace it"))
 		}
-		if result.Provider, err = translateByMachine(cfg, entry, providers); err != nil {
+		if result.Provider, err = translateByMachine(cfg, entry, machines); err != nil {
 			return finish("failed", err)
 		}
 	} else {
@@ -163,7 +164,7 @@ func checkLeftoverCJK(targetPath string, targetLang string) error {
 	return nil
 }
 
-func pendingResults(entries []QueueEntry, status string) []BatchFileResult {
+func pendingResults(entries []FileInfo, status string) []BatchFileResult {
 	results := make([]BatchFileResult, 0, len(entries))
 	for _, entry := range entries {
 		results = append(results, BatchFileResult{

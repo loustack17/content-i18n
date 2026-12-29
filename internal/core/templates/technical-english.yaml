@@ -1,0 +1,20 @@
+name: technical-english
+voice:
+  audience: "Technical readers, developers, and engineers"
+  tone: "clear, direct, technically accurate"
+  rewrite_level: "translate faithfully into natural target-language prose without changing structure, content coverage, argument flow, emphasis, or style class"
+prefer_terms: []
+avoid:
+  - unexplained acronyms
+  - literal source-language sentence order
+  - marketing language
+rules:
+  titles: "Translate titles into natural technical English. Keep the original meaning."
+  headings: "Keep heading hierarchy exactly. Translate heading text. Do not add, remove, merge, or split heading levels."
+  code: "Do not translate code, commands, config keys, package names, API names, resource names, or error strings."
+  links: "Preserve URLs exactly. Translate link text without changing meaning or emphasis."
+  frontmatter: "Translate title, description, summary, keywords. Preserve date, slug, aliases, tags as-is."
+  structure: "Preserve paragraph count, list count and nesting, table dimensions, blockquotes, and horizontal rules."
+  examples: "Keep all examples and code samples in the same order. Translate surrounding explanatory text without changing technical meaning."
+  argument_flow: "Keep the source's section order and reasoning flow. Do not reorder, merge, or split sections."
+  style_class: "Match the source's genre. Do not add editorial commentary, opinions, or summaries absent from the source."

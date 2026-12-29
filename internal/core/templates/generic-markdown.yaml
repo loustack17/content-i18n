@@ -1,0 +1,41 @@
+project:
+  type: generic-markdown
+  source_language: zh-TW
+  target_languages:
+    - en
+
+paths:
+  source: docs/zh-TW
+  targets:
+    en: docs/en
+
+adapter:
+  name: generic-markdown
+  preserve_relative_paths: true
+
+translation:
+  default_provider: ai-harness
+  fallback_providers:
+    - deepl
+    - google
+  output:
+    draft: true
+    reviewed: false
+    preserve_code_blocks: true
+    preserve_inline_code: true
+    preserve_links: true
+
+style:
+  pack: .content-i18n/style/technical-english.yaml
+  glossary: .content-i18n/glossary.yaml
+  tone:
+    abstract_opener_threshold: 3
+    abstract_terms:
+      - identity
+      - solution
+      - approach
+      - mechanism
+    heading_doc_like_prefixes:
+      - overview of
+      - introduction to
+      - what is
