@@ -467,10 +467,10 @@ func runTranslateBatch(args []string) {
 	flags := flag.NewFlagSet("translate-batch", flag.ExitOnError)
 	configPath := flags.String("config", "content-i18n.yaml", "path to content-i18n config")
 	group := flags.String("group", "", "filter by group name (e.g. DevOps)")
-	provider := flags.String("provider", "ai-harness", "translation provider: ai-harness, deepl, google, auto")
+	provider := flags.String("provider", "", "ai-harness, deepl, google, or auto (default: translation.default_provider)")
 	limit := flags.Int("limit", 0, "max files to process (0 = all)")
 	stopOnFail := flags.Bool("stop-on-fail", false, "stop processing on first failure")
-	continueOnError := flags.Bool("continue-on-error", false, "continue processing after failures")
+	overwrite := flags.Bool("overwrite", false, "let a machine provider replace existing targets")
 	dryRun := flags.Bool("dry-run", false, "show plan without executing")
 	flags.Parse(args)
 
@@ -478,24 +478,31 @@ func runTranslateBatch(args []string) {
 	exitOnError(err)
 
 	opts := core.BatchOptions{
-		Group:           *group,
-		Provider:        *provider,
-		Limit:           *limit,
-		StopOnFail:      *stopOnFail,
-		ContinueOnError: *continueOnError,
-		DryRun:          *dryRun,
+		Group:      *group,
+		Provider:   *provider,
+		Limit:      *limit,
+		StopOnFail: *stopOnFail,
+		Overwrite:  *overwrite,
+		DryRun:     *dryRun,
 	}
 
 	report, err := core.TranslateBatch(cfg, opts)
 	exitOnError(err)
+
+	for _, w := range report.Warnings {
+		fmt.Fprintf(os.Stderr, "warning: %s\n", w)
+	}
 
 	fmt.Printf("total in queue: %d\n", report.Total)
 	fmt.Printf("completed: %d\n", len(report.Completed))
 	fmt.Printf("failed: %d\n", len(report.Failed))
 	fmt.Printf("remaining: %d\n", len(report.Remaining))
 
+	for _, r := range report.Planned {
+		fmt.Printf("  [planned] %s [%s] -> %s\n", filepath.Base(r.SourcePath), r.Language, r.TargetPath)
+	}
 	for _, r := range report.Completed {
-		fmt.Printf("  [ok] %s [%s]\n", filepath.Base(r.SourcePath), r.Language)
+		fmt.Printf("  [ok] %s [%s] %s\n", filepath.Base(r.SourcePath), r.Language, r.Provider)
 	}
 	for _, r := range report.Failed {
 		fmt.Printf("  [fail] %s [%s]: %s\n", filepath.Base(r.SourcePath), r.Language, r.Error)

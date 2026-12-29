@@ -67,6 +67,8 @@ translation:
 
 Secrets come from environment variables.
 
+DeepL and Google are backups for when the AI agent is unavailable. See [docs/CONFIG.md](docs/CONFIG.md#backup-when-the-ai-is-unavailable).
+
 ### DeepL
 
 ```text
@@ -100,7 +102,7 @@ content-i18n review --config content-i18n.yaml --file <target.md> --source <sour
 content-i18n sync-status --config content-i18n.yaml --file <target.md> --source <source.md>
 content-i18n batch-status --config content-i18n.yaml [--group <group>]
 content-i18n next --config content-i18n.yaml [--group <group>]
-content-i18n translate-batch --config content-i18n.yaml --provider deepl [--group <group>]
+content-i18n translate-batch --config content-i18n.yaml --provider auto [--group <group>] [--dry-run] [--overwrite]
 content-i18n validate-site --config content-i18n.yaml
 content-i18n mcp --config content-i18n.yaml
 ```

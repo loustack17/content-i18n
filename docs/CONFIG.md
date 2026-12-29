@@ -77,7 +77,7 @@ translation:
 
 ```text
 DEEPL_API_KEY
-DEEPL_API_URL   optional
+DEEPL_API_URL   optional; chosen from the key type by default
 ```
 
 ### Google
@@ -92,6 +92,22 @@ Rules:
 - keep secrets in OS environment variables or a local secret manager
 - keep Google service-account JSON outside the repo
 - never commit API keys, service-account JSON, or private env files
+
+## Backup when the AI is unavailable
+
+Run from a terminal; no AI agent is needed.
+
+```bash
+content-i18n translate-batch --config content-i18n.yaml --provider auto --dry-run
+content-i18n translate-batch --config content-i18n.yaml --provider auto
+```
+
+- `auto` tries `default_provider`, then `fallback_providers`, in order. It moves on when a provider fails, runs out of quota, or returns text that fails validation. `ai-harness` is skipped. With no machine provider configured it tries `deepl`, then `google`.
+- Code, inline code, and URLs are never translated. Only `title`, `description`, `summary`, and `keywords` are translated in the frontmatter.
+- An existing target is kept unless you pass `--overwrite`.
+- A target is written only after validation passes. A rejected draft stays in `work/<slug>/machine-draft.<lang>.md`.
+- Results are marked `translation_quality: machine_draft`. Find them later with `grep -rl "translation_quality: machine_draft" <target dir>`.
+- The glossary is not sent to DeepL or Google.
 
 ## Minimal example
 

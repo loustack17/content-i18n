@@ -15,6 +15,7 @@ import (
 func setupTestServer(t *testing.T) (*Server, string) {
 	t.Helper()
 	tmpDir := t.TempDir()
+	t.Chdir(tmpDir)
 
 	cfgPath := filepath.Join(tmpDir, "content-i18n.yaml")
 	cfgData := `project:

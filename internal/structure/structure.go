@@ -53,8 +53,25 @@ func ExtractBody(markdown string) string {
 
 var (
 	inlineCodeRe = regexp.MustCompile("`[^`\n]*`")
-	urlRe        = regexp.MustCompile(`https?://[^\s\)\]"<>]+`)
+	urlRe        = regexp.MustCompile("https?://[^\\s)\\]\"<>`，。、；：！？（）「」『』《》【】]+")
 )
+
+// URLs returns the URLs in text, without the punctuation that follows them.
+func URLs(text string) []string {
+	urls := urlRe.FindAllString(text, -1)
+	for i, u := range urls {
+		urls[i] = strings.TrimRight(u, ".,;:!?*")
+	}
+	return urls
+}
+
+// URLLen returns the length of the URL at the start of text, or 0.
+func URLLen(text string) int {
+	if loc := urlRe.FindStringIndex(text); loc != nil && loc[0] == 0 {
+		return len(strings.TrimRight(text[:loc[1]], ".,;:!?*"))
+	}
+	return 0
+}
 
 // StripFences removes fenced code blocks.
 func StripFences(markdown string) string {
@@ -63,21 +80,22 @@ func StripFences(markdown string) string {
 	for _, line := range strings.Split(markdown, "\n") {
 		trimmed := strings.TrimSpace(line)
 		if fence == "" {
-			if marker := fenceMarker(trimmed); marker != "" {
+			if marker := FenceMarker(trimmed); marker != "" {
 				fence = marker
 				continue
 			}
 			out = append(out, line)
 			continue
 		}
-		if strings.HasPrefix(trimmed, fence) && strings.Trim(trimmed, fence[:1]) == "" {
+		if ClosesFence(trimmed, fence) {
 			fence = ""
 		}
 	}
 	return strings.Join(out, "\n")
 }
 
-func fenceMarker(line string) string {
+// FenceMarker returns the marker of a trimmed line that opens a code fence.
+func FenceMarker(line string) string {
 	for _, char := range []string{"`", "~"} {
 		n := len(line) - len(strings.TrimLeft(line, char))
 		if n >= 3 && !strings.Contains(line[n:], "`") {
@@ -85,6 +103,11 @@ func fenceMarker(line string) string {
 		}
 	}
 	return ""
+}
+
+// ClosesFence reports whether a trimmed line closes the fence opened by marker.
+func ClosesFence(line, marker string) bool {
+	return strings.HasPrefix(line, marker) && strings.Trim(line, marker[:1]) == ""
 }
 
 // Prose removes everything that is copied verbatim: code blocks, inline code,

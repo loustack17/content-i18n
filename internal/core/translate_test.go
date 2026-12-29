@@ -13,6 +13,7 @@ import (
 func setupTestDir(t *testing.T) (string, *config.Config) {
 	t.Helper()
 	tmpDir := t.TempDir()
+	t.Chdir(tmpDir)
 
 	srcDir := filepath.Join(tmpDir, "src")
 	enDir := filepath.Join(tmpDir, "en")
@@ -188,102 +189,6 @@ draft: true
 	if !hasError {
 		t.Fatalf("expected error-level structure issue, got: %v", result.Issues)
 	}
-}
-
-func TestTranslateRepair_AcceptsValidContent(t *testing.T) {
-	tmpDir, cfg := setupTestDir(t)
-
-	sourcePath := filepath.Join(tmpDir, "src", "test.md")
-	os.WriteFile(sourcePath, []byte(`---
-title: 測試
-source_lang: zh-TW
-target_lang: en
-draft: true
----
-## Heading
-
-Test paragraph.
-`), 0644)
-
-	slug := "repair-ok"
-	workDir := filepath.Join("work", slug)
-	os.MkdirAll(workDir, 0755)
-
-	metaContent := `{"source_path":"` + sourcePath + `","target_language":"en","provider":"manual","structure_hash":"","fingerprint":{"heading_count":1,"h2_count":1,"h3_count":0,"h4_count":0,"ordered_list_count":0,"unordered_list_count":0,"table_count":0,"paragraph_count":1,"blockquote_count":0,"code_block_count":0}}`
-	os.WriteFile(filepath.Join(workDir, "meta.json"), []byte(metaContent), 0644)
-
-	repairContent := `---
-title: Test
-source_lang: zh-TW
-target_lang: en
-draft: true
----
-## Heading
-
-Test paragraph.
-`
-
-	result, err := core.TranslateRepair(cfg, slug, repairContent)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if !result.Passed {
-		t.Fatalf("expected repair to pass, got: %s", result.Message)
-	}
-
-	targetPath := filepath.Join(workDir, "target.md")
-	if _, err := os.Stat(targetPath); err != nil {
-		t.Fatal("expected target.md to exist")
-	}
-
-	os.RemoveAll("work")
-}
-
-func TestTranslateRepair_RejectsInvalidContent(t *testing.T) {
-	tmpDir, cfg := setupTestDir(t)
-
-	sourcePath := filepath.Join(tmpDir, "src", "test.md")
-	os.WriteFile(sourcePath, []byte(`---
-title: 測試
-source_lang: zh-TW
-target_lang: en
-draft: true
----
-## Heading One
-
-## Heading Two
-`), 0644)
-
-	slug := "repair-fail"
-	workDir := filepath.Join("work", slug)
-	os.MkdirAll(workDir, 0755)
-
-	metaContent := `{"source_path":"` + sourcePath + `","target_language":"en","provider":"manual","structure_hash":"","fingerprint":{"heading_count":2,"h2_count":2,"h3_count":0,"h4_count":0,"ordered_list_count":0,"unordered_list_count":0,"table_count":0,"paragraph_count":0,"blockquote_count":0,"code_block_count":0}}`
-	os.WriteFile(filepath.Join(workDir, "meta.json"), []byte(metaContent), 0644)
-
-	repairContent := `---
-title: Test
-source_lang: zh-TW
-target_lang: en
-draft: true
----
-## Heading One
-`
-
-	result, err := core.TranslateRepair(cfg, slug, repairContent)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if result.Passed {
-		t.Fatalf("expected repair to fail, got: %s", result.Message)
-	}
-	if !strings.Contains(result.Message, "REPAIR FAILED") {
-		t.Fatalf("expected REPAIR FAILED message, got: %s", result.Message)
-	}
-
-	os.RemoveAll("work")
 }
 
 func TestAgentUsability_PrepareReturnsAllArtifacts(t *testing.T) {
@@ -488,7 +393,6 @@ This is step two.
 
 func TestPrepare_BuiltInPromptsAndTargetPathReachSync(t *testing.T) {
 	tmpDir, cfg := setupTestDir(t)
-	t.Chdir(tmpDir)
 	os.RemoveAll(filepath.Join(tmpDir, "prompts"))
 
 	sourcePath := filepath.Join(tmpDir, "src", "flow.md")

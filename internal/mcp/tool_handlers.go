@@ -165,19 +165,18 @@ func (s *Server) handleTranslationQueue(ctx context.Context, req mcp.CallToolReq
 
 func (s *Server) handleTranslateBatch(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 	group := req.GetString("group", "")
-	provider := req.GetString("provider", "ai-harness")
+	provider := req.GetString("provider", "")
 	limit := int(req.GetFloat("limit", 0))
 	stopOnFail := req.GetBool("stop_on_fail", false)
-	continueOnError := req.GetBool("continue_on_error", false)
 	dryRun := req.GetBool("dry_run", false)
 
 	opts := core.BatchOptions{
-		Group:           group,
-		Provider:        provider,
-		Limit:           limit,
-		StopOnFail:      stopOnFail,
-		ContinueOnError: continueOnError,
-		DryRun:          dryRun,
+		Group:      group,
+		Provider:   provider,
+		Limit:      limit,
+		StopOnFail: stopOnFail,
+		Overwrite:  req.GetBool("overwrite", false),
+		DryRun:     dryRun,
 	}
 
 	report, err := core.TranslateBatch(s.cfg, opts)
@@ -190,5 +189,7 @@ func (s *Server) handleTranslateBatch(ctx context.Context, req mcp.CallToolReque
 		"completed": report.Completed,
 		"failed":    report.Failed,
 		"remaining": report.Remaining,
+		"planned":   report.Planned,
+		"warnings":  report.Warnings,
 	})
 }

@@ -5,12 +5,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"github.com/loustack17/content-i18n/internal/config"
 	"github.com/loustack17/content-i18n/internal/content"
 	"github.com/loustack17/content-i18n/internal/structure"
-	"github.com/loustack17/content-i18n/internal/validator"
 	"github.com/loustack17/content-i18n/prompts"
 )
 
@@ -164,62 +162,5 @@ func TranslateReview(cfg *config.Config, sourceFile string, targetFile string) (
 		TargetWords: tgtWords,
 		WordRatio:   ratio,
 		Issues:      issues,
-	}, nil
-}
-
-type RepairResult struct {
-	Passed  bool   `json:"passed"`
-	Message string `json:"message"`
-}
-
-func TranslateRepair(cfg *config.Config, slug string, content string) (*RepairResult, error) {
-	workDir := filepath.Join("work", slug)
-	metaPath := filepath.Join(workDir, "meta.json")
-
-	metaData, err := os.ReadFile(metaPath)
-	if err != nil {
-		return nil, fmt.Errorf("read meta: %w", err)
-	}
-	var meta WorkMeta
-	if err := json.Unmarshal(metaData, &meta); err != nil {
-		return nil, fmt.Errorf("parse meta: %w", err)
-	}
-
-	targetPath := filepath.Join(workDir, "target.md")
-
-	tmpFile := targetPath + ".repair"
-	if err := os.WriteFile(tmpFile, []byte(content), 0644); err != nil {
-		return nil, fmt.Errorf("write temp: %w", err)
-	}
-
-	opts := &ValidateOptions{
-		SourcePath: meta.SourcePath,
-		TargetLang: meta.TargetLanguage,
-		Config:     cfg,
-	}
-	result, err := ValidateContent(tmpFile, opts)
-	os.Remove(tmpFile)
-	if err != nil {
-		return nil, fmt.Errorf("validate: %w", err)
-	}
-
-	if !result.Passed {
-		var lines []string
-		for _, v := range validator.Blocking(result.Violations) {
-			lines = append(lines, fmt.Sprintf("[%s] %s: %s", v.Field, v.Section, v.Message))
-		}
-		return &RepairResult{
-			Passed:  false,
-			Message: "REPAIR FAILED\n" + strings.Join(lines, "\n"),
-		}, nil
-	}
-
-	if err := os.WriteFile(targetPath, []byte(content), 0644); err != nil {
-		return nil, fmt.Errorf("write target: %w", err)
-	}
-
-	return &RepairResult{
-		Passed:  true,
-		Message: fmt.Sprintf("REPAIR OK\nwrote %d bytes to %s", len(content), targetPath),
 	}, nil
 }

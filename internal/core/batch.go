@@ -3,13 +3,10 @@ package core
 import (
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/loustack17/content-i18n/internal/config"
 	"github.com/loustack17/content-i18n/internal/frontmatter"
-	"github.com/loustack17/content-i18n/internal/providers/deepl"
-	"github.com/loustack17/content-i18n/internal/providers/google"
 	"github.com/loustack17/content-i18n/internal/structure"
 	"github.com/loustack17/content-i18n/internal/validator"
 )
@@ -19,6 +16,7 @@ type BatchFileResult struct {
 	TargetPath string `json:"target_path"`
 	Language   string `json:"language"`
 	Status     string `json:"status"`
+	Provider   string `json:"provider,omitempty"`
 	Error      string `json:"error,omitempty"`
 }
 
@@ -26,21 +24,22 @@ type BatchReport struct {
 	Completed []BatchFileResult `json:"completed"`
 	Failed    []BatchFileResult `json:"failed"`
 	Remaining []BatchFileResult `json:"remaining"`
+	Planned   []BatchFileResult `json:"planned"`
+	Warnings  []string          `json:"warnings"`
 	Total     int               `json:"total"`
 }
 
 type BatchOptions struct {
-	Group           string
-	Provider        string
-	Limit           int
-	StopOnFail      bool
-	ContinueOnError bool
-	DryRun          bool
-	Translator      Translator
-}
-
-type Translator interface {
-	Translate(text string, sourceLang string, targetLang string) (string, error)
+	Group string
+	// Provider is ai-harness, deepl, google, or auto. Empty uses the config.
+	Provider   string
+	Limit      int
+	StopOnFail bool
+	DryRun     bool
+	// Overwrite lets a machine provider replace an existing target.
+	Overwrite bool
+	// Providers replaces the providers created from the environment.
+	Providers []NamedProvider
 }
 
 func TranslateBatch(cfg *config.Config, opts BatchOptions) (*BatchReport, error) {
@@ -54,35 +53,34 @@ func TranslateBatch(cfg *config.Config, opts BatchOptions) (*BatchReport, error)
 		entries = entries[:opts.Limit]
 	}
 
-	if len(entries) == 0 {
-		return &BatchReport{Total: queueStatus.Total}, nil
-	}
-
-	var translator Translator
-	if opts.Translator != nil {
-		translator = opts.Translator
-	} else if opts.Provider != "ai-harness" {
-		translator, err = createTranslator(opts.Provider)
-		if err != nil {
-			return nil, err
-		}
-	}
-
 	report := &BatchReport{Total: queueStatus.Total}
+	if len(entries) == 0 {
+		return report, nil
+	}
 
-	for _, entry := range entries {
-		result, err := processFile(cfg, entry, translator, opts)
+	if opts.DryRun {
+		report.Planned = pendingResults(entries, "planned")
+		return report, nil
+	}
+
+	providers := opts.Providers
+	if names := providerNames(cfg, opts.Provider); providers == nil && len(names) > 0 {
+		providers, report.Warnings, err = openProviders(names)
 		if err != nil {
 			return nil, err
 		}
+		defer closeProviders(providers)
+	}
 
+	for i, entry := range entries {
+		result := processFile(cfg, entry, providers, opts.Overwrite)
 		switch result.Status {
 		case "completed":
 			report.Completed = append(report.Completed, result)
 		case "failed":
 			report.Failed = append(report.Failed, result)
 			if opts.StopOnFail {
-				report.Remaining = appendRemaining(entries, len(report.Completed)+len(report.Failed))
+				report.Remaining = append(report.Remaining, pendingResults(entries[i+1:], "remaining")...)
 				return report, nil
 			}
 		case "pending":
@@ -93,184 +91,87 @@ func TranslateBatch(cfg *config.Config, opts BatchOptions) (*BatchReport, error)
 	return report, nil
 }
 
-func createTranslator(provider string) (Translator, error) {
-	switch provider {
-	case "deepl":
-		return deepl.New()
-	case "google":
-		return google.New()
-	case "auto":
-		if p, err := deepl.New(); err == nil {
-			return p, nil
-		}
-		return google.New()
-	default:
-		return nil, fmt.Errorf("unknown provider: %s", provider)
-	}
-}
-
-func processFile(cfg *config.Config, entry QueueEntry, translator Translator, opts BatchOptions) (BatchFileResult, error) {
+func processFile(cfg *config.Config, entry QueueEntry, providers []NamedProvider, overwrite bool) BatchFileResult {
 	result := BatchFileResult{
 		SourcePath: entry.SourcePath,
 		TargetPath: entry.TargetPath,
 		Language:   entry.Language,
 	}
-
-	if opts.DryRun {
-		result.Status = "dry-run"
-		return result, nil
+	finish := func(status string, err error) BatchFileResult {
+		result.Status = status
+		if err != nil {
+			result.Error = err.Error()
+		}
+		return result
 	}
 
-	if _, err := GenerateWorkPacket(cfg, entry.SourcePath, entry.Language); err != nil {
-		result.Status = "failed"
-		result.Error = fmt.Sprintf("prepare: %v", err)
-		return result, nil
+	existing, err := os.ReadFile(entry.TargetPath)
+	if err != nil && !os.IsNotExist(err) {
+		return finish("failed", fmt.Errorf("read target: %w", err))
 	}
+	hasTarget := len(strings.TrimSpace(string(existing))) > 0
 
-	if translator != nil {
-		sourceData, err := os.ReadFile(entry.SourcePath)
-		if err != nil {
-			result.Status = "failed"
-			result.Error = fmt.Sprintf("read source: %v", err)
-			return result, nil
+	if len(providers) > 0 {
+		if hasTarget && !overwrite {
+			return finish("pending", fmt.Errorf("target already exists, use overwrite to replace it"))
 		}
-
-		sourceDoc, err := frontmatter.Split(string(sourceData))
-		if err != nil {
-			result.Status = "failed"
-			result.Error = fmt.Sprintf("parse source frontmatter: %v", err)
-			return result, nil
-		}
-		translatedBody, err := translator.Translate(sourceDoc.Body, cfg.Project.SourceLanguage, entry.Language)
-		if err != nil {
-			result.Status = "failed"
-			result.Error = fmt.Sprintf("translate: %v", err)
-			return result, nil
-		}
-
-		targetDoc := sourceDoc
-		targetDoc.Body = translatedBody
-		targetDoc.RawMeta["target_lang"] = entry.Language
-		targetContent, err := frontmatter.InjectProviderMeta(targetDoc, frontmatter.ProviderMeta{
-			Provider: opts.Provider,
-			Quality:  "machine_draft",
-			Reviewed: false,
-			Draft:    true,
-		})
-		if err != nil {
-			result.Status = "failed"
-			result.Error = fmt.Sprintf("inject provider metadata: %v", err)
-			return result, nil
-		}
-
-		if err := os.MkdirAll(filepath.Dir(entry.TargetPath), 0755); err != nil {
-			result.Status = "failed"
-			result.Error = fmt.Sprintf("create target dir: %v", err)
-			return result, nil
-		}
-		if err := os.WriteFile(entry.TargetPath, []byte(targetContent), 0644); err != nil {
-			result.Status = "failed"
-			result.Error = fmt.Sprintf("write target: %v", err)
-			return result, nil
+		if result.Provider, err = translateByMachine(cfg, entry, providers); err != nil {
+			return finish("failed", err)
 		}
 	} else {
-		targetData, err := os.ReadFile(entry.TargetPath)
-		if err != nil || len(strings.TrimSpace(string(targetData))) == 0 {
-			result.Status = "pending"
-			result.Error = "target not filled by AI agent"
-			return result, nil
+		if _, err := GenerateWorkPacket(cfg, entry.SourcePath, entry.Language); err != nil {
+			return finish("failed", fmt.Errorf("prepare: %w", err))
+		}
+		if !hasTarget {
+			return finish("pending", fmt.Errorf("target not filled by AI agent"))
+		}
+		if err := checkLeftoverCJK(entry.TargetPath, entry.Language); err != nil {
+			return finish("failed", err)
 		}
 	}
 
-	absTarget := entry.TargetPath
-	if !filepath.IsAbs(absTarget) {
-		absTarget, _ = filepath.Abs(absTarget)
+	if _, err := SyncStatus(cfg, entry.TargetPath, entry.SourcePath); err != nil {
+		return finish("failed", fmt.Errorf("sync-status: %w", err))
 	}
-
-	reviewResult, err := TranslateReview(cfg, entry.SourcePath, absTarget)
-	if err != nil {
-		result.Status = "failed"
-		result.Error = fmt.Sprintf("review: %v", err)
-		return result, nil
-	}
-
-	if !reviewResult.Passed && !opts.ContinueOnError {
-		result.Status = "failed"
-		result.Error = fmt.Sprintf("review failed: %d issues", len(reviewResult.Issues))
-		return result, nil
-	}
-
-	if !reviewResult.Passed && opts.ContinueOnError {
-		targetData, _ := os.ReadFile(absTarget)
-		repairResult, err := TranslateRepair(cfg, SlugFromPath(entry.SourcePath, cfg.Paths.Source), string(targetData))
-		if err != nil || !repairResult.Passed {
-			result.Status = "failed"
-			result.Error = fmt.Sprintf("repair failed: %v", err)
-			return result, nil
-		}
-	}
-
-	hasCJK, err := hasCJKInTarget(absTarget, entry.Language)
-	if err != nil {
-		result.Status = "failed"
-		result.Error = fmt.Sprintf("CJK check: %v", err)
-		return result, nil
-	}
-	if hasCJK {
-		result.Status = "failed"
-		result.Error = "CJK characters remain in target"
-		return result, nil
-	}
-
-	_, err = SyncStatus(cfg, absTarget, entry.SourcePath)
-	if err != nil {
-		result.Status = "failed"
-		result.Error = fmt.Sprintf("sync-status: %v", err)
-		return result, nil
-	}
-
-	result.Status = "completed"
-	return result, nil
+	return finish("completed", nil)
 }
 
-func hasCJKInTarget(targetPath string, targetLang string) (bool, error) {
+// checkLeftoverCJK rejects any CJK prose in a target whose language does not
+// use it, including in the translated frontmatter fields.
+func checkLeftoverCJK(targetPath string, targetLang string) error {
 	if validator.UsesCJK(targetLang) {
-		return false, nil
+		return nil
 	}
 	data, err := os.ReadFile(targetPath)
 	if err != nil {
-		return false, fmt.Errorf("read target for CJK check: %w", err)
+		return fmt.Errorf("read target for CJK check: %w", err)
 	}
 	doc, err := frontmatter.Split(string(data))
 	if err != nil {
-		return false, fmt.Errorf("parse target frontmatter for CJK check: %w", err)
+		return fmt.Errorf("parse target frontmatter for CJK check: %w", err)
 	}
-	for _, r := range structure.Prose(doc.Body) {
-		if structure.IsCJK(r) {
-			return true, nil
+
+	prose := doc.Body
+	for _, key := range frontmatter.TranslatedKeys {
+		if value, ok := doc.RawMeta[key]; ok {
+			prose += "\n" + fmt.Sprint(value)
 		}
 	}
-	for _, v := range doc.RawMeta {
-		if s, ok := v.(string); ok {
-			for _, r := range s {
-				if structure.IsCJK(r) {
-					return true, nil
-				}
-			}
-		}
+	if cjk, _ := structure.CountWords(structure.Prose(prose)); cjk > 0 {
+		return fmt.Errorf("%d CJK characters remain in target", cjk)
 	}
-	return false, nil
+	return nil
 }
 
-func appendRemaining(entries []QueueEntry, processed int) []BatchFileResult {
-	var remaining []BatchFileResult
-	for i := processed; i < len(entries); i++ {
-		remaining = append(remaining, BatchFileResult{
-			SourcePath: entries[i].SourcePath,
-			TargetPath: entries[i].TargetPath,
-			Language:   entries[i].Language,
-			Status:     "remaining",
+func pendingResults(entries []QueueEntry, status string) []BatchFileResult {
+	results := make([]BatchFileResult, 0, len(entries))
+	for _, entry := range entries {
+		results = append(results, BatchFileResult{
+			SourcePath: entry.SourcePath,
+			TargetPath: entry.TargetPath,
+			Language:   entry.Language,
+			Status:     status,
 		})
 	}
-	return remaining
+	return results
 }
