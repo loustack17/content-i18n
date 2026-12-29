@@ -11,18 +11,23 @@ import (
 )
 
 // Provider translates text fragments. Fragments are XML-escaped and may contain
-// <span translate="no" id="N"> (keep content), <a id="N">, and <b id="N"> tags.
+// <span translate="no" id="N"> (keep content), <a id="N">, <i id="N">, and
+// <b id="N"> tags.
 type Provider interface {
 	TranslateBatch(texts []string, sourceLang, targetLang string) ([]string, error)
 }
 
 // Texts translates standalone strings such as a title.
 func Texts(p Provider, texts []string, sourceLang, targetLang string) ([]string, error) {
+	return translate(p, texts, nil, sourceLang, targetLang)
+}
+
+func translate(p Provider, texts []string, refs map[string]bool, sourceLang, targetLang string) ([]string, error) {
 	fragments := make([]*fragment, len(texts))
 	var pending []*fragment
 	var batch []string
 	for i, text := range texts {
-		fragments[i] = encode(text)
+		fragments[i] = encode(text, refs)
 		if fragments[i].hasLetters {
 			pending = append(pending, fragments[i])
 			batch = append(batch, fragments[i].markup)
@@ -66,7 +71,7 @@ func Markdown(p Provider, body, sourceLang, targetLang string) (string, error) {
 	s := &splitter{lines: strings.Split(body, "\n")}
 	s.run()
 
-	translated, err := Texts(p, s.texts, sourceLang, targetLang)
+	translated, err := translate(p, s.texts, s.refs(), sourceLang, targetLang)
 	if err != nil {
 		return "", err
 	}
@@ -87,7 +92,7 @@ var (
 	quoteRe     = regexp.MustCompile(`^\s*(?:>\s?)+`)
 	listRe      = regexp.MustCompile(`^\s*(?:[-*+]|\d+[.)])\s`)
 	ruleRe      = regexp.MustCompile(`^\s*(?:=+|-{2,}|(?:[-*_]\s*){3,})\s*$`)
-	linkDefRe   = regexp.MustCompile(`^\s*\[[^\]^][^\]]*\]:\s*\S`)
+	linkDefRe   = regexp.MustCompile(`^\s*\[([^\]^][^\]]*)\]:\s*\S`)
 	htmlLineRe  = regexp.MustCompile(`^\s*(?:</?[a-zA-Z][^<>]*>\s*)+$`)
 	shortcodeRe = regexp.MustCompile(`^\s*\{\{.*\}\}\s*$`)
 	tableRuleRe = regexp.MustCompile(`^[\s|:\-]*-[\s|:\-]*$`)
@@ -114,6 +119,16 @@ type splitter struct {
 	literals []string
 	texts    []string
 	literal  strings.Builder
+}
+
+func (s *splitter) refs() map[string]bool {
+	refs := make(map[string]bool)
+	for _, line := range s.lines {
+		if m := linkDefRe.FindStringSubmatch(unquote(line)); m != nil {
+			refs[refID(m[1])] = true
+		}
+	}
+	return refs
 }
 
 func (s *splitter) copy(text string) { s.literal.WriteString(text) }
