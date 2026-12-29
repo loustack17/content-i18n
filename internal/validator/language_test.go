@@ -122,3 +122,16 @@ func TestLanguage_SimplifiedInPreservedMetadataIsAdvisory(t *testing.T) {
 		t.Fatalf("Simplified in a translated field must block, got %v", v)
 	}
 }
+
+func TestLanguage_SimplifiedTagsBlock(t *testing.T) {
+	header := strings.Replace(zhHeader, "draft: true\n", "draft: true\ntags: [软件, Go]\n", 1)
+	if v := blockingFor(t, header+"我們手動部署。\n", ""); len(v) != 1 || !strings.Contains(v[0].Message, "软→軟") {
+		t.Fatalf("Simplified tags must block, got %v", v)
+	}
+	if v := blockingFor(t, ToTraditional(header)+"我們手動部署。\n", ""); len(v) != 0 {
+		t.Fatalf("converted tags must pass, got %v", v)
+	}
+	if got := ToTraditional("云端后端 开发 Go"); got != "雲端後端 開發 Go" {
+		t.Fatalf("got %q", got)
+	}
+}

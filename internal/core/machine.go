@@ -135,6 +135,9 @@ func machineDraft(cfg *config.Config, p NamedProvider, source string, targetLang
 	if err != nil {
 		return "", err
 	}
+	if tags, changed := traditionalTags(doc.RawMeta["tags"]); changed && validator.IsChinese(targetLang) {
+		fields = append(fields, frontmatter.Field{Key: "tags", Value: tags})
+	}
 	if doc.Metadata.SourceLang == "" {
 		fields = append(fields, frontmatter.Field{Key: "source_lang", Value: sourceLang})
 	}
@@ -184,6 +187,26 @@ func translateFields(p NamedProvider, doc frontmatter.Document, sourceLang, targ
 		fields = append(fields, field)
 	}
 	return fields, nil
+}
+
+// traditionalTags converts Simplified Chinese tags and reports whether any
+// changed. Tags are otherwise copied from the source.
+func traditionalTags(value any) (any, bool) {
+	switch v := value.(type) {
+	case string:
+		converted := validator.ToTraditional(v)
+		return converted, converted != v
+	case []any:
+		changed := false
+		out := make([]any, len(v))
+		for i, item := range v {
+			var itemChanged bool
+			out[i], itemChanged = traditionalTags(item)
+			changed = changed || itemChanged
+		}
+		return out, changed
+	}
+	return value, false
 }
 
 func checkDraft(cfg *config.Config, entry QueueEntry, draftPath string) error {
