@@ -107,7 +107,7 @@ func TestMachine_KeepsExistingTargetUnlessOverwrite(t *testing.T) {
 	if got, _ := os.ReadFile(target); string(got) != "human edited" || len(report.Failed) != 1 {
 		t.Fatalf("a rejected draft must not replace the target: %q, %+v", got, report)
 	}
-	if !strings.Contains(report.Failed[0].Error, "machine-draft.en.md") {
+	if !strings.Contains(report.Failed[0].Error, "a.en/machine-draft.md") {
 		t.Fatalf("expected the draft path in the error, got %s", report.Failed[0].Error)
 	}
 

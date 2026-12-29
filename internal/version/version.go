@@ -1,13 +1,31 @@
 package version
 
-import "fmt"
-
-var (
-	Version = "v0.1.0"
-	Commit  = "unknown"
-	Date    = "unknown"
+import (
+	"fmt"
+	"runtime/debug"
 )
 
+// Version returns the module version recorded by the Go toolchain.
+func Version() string {
+	if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" {
+		return info.Main.Version
+	}
+	return "(devel)"
+}
+
 func Print() string {
-	return fmt.Sprintf("content-i18n %s (commit: %s, built: %s)", Version, Commit, Date)
+	text := "content-i18n " + Version()
+	info, ok := debug.ReadBuildInfo()
+	if !ok {
+		return text
+	}
+	for _, s := range info.Settings {
+		switch s.Key {
+		case "vcs.revision":
+			text += fmt.Sprintf(" (commit: %s)", s.Value)
+		case "vcs.time":
+			text += fmt.Sprintf(" (committed: %s)", s.Value)
+		}
+	}
+	return text
 }

@@ -3,7 +3,6 @@ package main
 import (
 	"fmt"
 	"io"
-	"slices"
 	"strings"
 )
 
@@ -14,49 +13,79 @@ type diffLine struct {
 	text string
 }
 
-// diffLines compares a and b line by line at the same position. It does not
-// search for moved lines.
+// diffLines writes a unified diff of a and b.
 func diffLines(w io.Writer, a, b []byte) {
-	linesA := strings.Split(strings.TrimSuffix(string(a), "\n"), "\n")
-	linesB := strings.Split(strings.TrimSuffix(string(b), "\n"), "\n")
-
-	var lines []diffLine
-	for i, j := 0, 0; i < len(linesA) || j < len(linesB); {
-		if i < len(linesA) && j < len(linesB) && linesA[i] == linesB[j] {
-			lines = append(lines, diffLine{' ', linesA[i]})
-			i, j = i+1, j+1
-			continue
-		}
-		if j < len(linesB) {
-			lines = append(lines, diffLine{'+', linesB[j]})
-			j++
-		}
-		if i < len(linesA) {
-			lines = append(lines, diffLine{'-', linesA[i]})
-			i++
-		}
-	}
-
-	changed := func(l diffLine) bool { return l.kind != ' ' }
+	lines := compareLines(splitLines(a), splitLines(b))
 	for i := 0; i < len(lines); i++ {
-		if !changed(lines[i]) {
+		if lines[i].kind == ' ' {
 			continue
 		}
-		start, end := max(0, i-diffContext), len(lines)
-		for j := i + 1; j < len(lines); j++ {
-			after := lines[j+1 : min(j+1+diffContext, len(lines))]
-			if !changed(lines[j]) && j-i >= 2*diffContext && !slices.ContainsFunc(after, changed) {
-				// A closed hunk keeps only its first lines after the context.
-				end = i + diffContext
-				i = j
-				break
+		// Changes whose context would touch share a hunk.
+		last := i
+		for j := i; j < len(lines) && j <= last+2*diffContext+1; j++ {
+			if lines[j].kind != ' ' {
+				last = j
 			}
 		}
-		if end == len(lines) {
-			i = end
-		}
+		start, end := max(0, i-diffContext), min(len(lines), last+diffContext+1)
 		printHunk(w, lines[:start], lines[start:end])
+		i = last
 	}
+}
+
+func splitLines(text []byte) []string {
+	return strings.Split(strings.TrimSuffix(string(text), "\n"), "\n")
+}
+
+// compareLines aligns a and b on their longest common subsequence.
+func compareLines(a, b []string) []diffLine {
+	prefix := 0
+	for prefix < len(a) && prefix < len(b) && a[prefix] == b[prefix] {
+		prefix++
+	}
+	suffix := 0
+	for suffix < len(a)-prefix && suffix < len(b)-prefix && a[len(a)-1-suffix] == b[len(b)-1-suffix] {
+		suffix++
+	}
+
+	var out []diffLine
+	for _, line := range a[:prefix] {
+		out = append(out, diffLine{' ', line})
+	}
+
+	x, y := a[prefix:len(a)-suffix], b[prefix:len(b)-suffix]
+	// common[i][j] is the length of the longest common subsequence of x[i:] and y[j:].
+	common := make([][]int32, len(x)+1)
+	for i := range common {
+		common[i] = make([]int32, len(y)+1)
+	}
+	for i := len(x) - 1; i >= 0; i-- {
+		for j := len(y) - 1; j >= 0; j-- {
+			if x[i] == y[j] {
+				common[i][j] = common[i+1][j+1] + 1
+			} else {
+				common[i][j] = max(common[i+1][j], common[i][j+1])
+			}
+		}
+	}
+	for i, j := 0, 0; i < len(x) || j < len(y); {
+		switch {
+		case i < len(x) && j < len(y) && x[i] == y[j]:
+			out = append(out, diffLine{' ', x[i]})
+			i, j = i+1, j+1
+		case j == len(y) || i < len(x) && common[i+1][j] >= common[i][j+1]:
+			out = append(out, diffLine{'-', x[i]})
+			i++
+		default:
+			out = append(out, diffLine{'+', y[j]})
+			j++
+		}
+	}
+
+	for _, line := range a[len(a)-suffix:] {
+		out = append(out, diffLine{' ', line})
+	}
+	return out
 }
 
 func printHunk(w io.Writer, before, hunk []diffLine) {

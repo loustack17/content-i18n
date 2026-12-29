@@ -51,7 +51,7 @@ func TranslatePrepare(cfg *config.Config, sourceFile string, targetLang string) 
 	}
 
 	return &PrepareResult{
-		Slug:        SlugFromPath(absSource, cfg.Paths.Source),
+		Slug:        packet.Slug,
 		Source:      packet.Source,
 		Prompt:      packet.Prompt,
 		Review:      reviewPrompt,

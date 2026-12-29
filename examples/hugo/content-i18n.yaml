@@ -11,9 +11,6 @@ paths:
 
 adapter:
   name: hugo
-  mode: content_directory
-  preserve_relative_paths: true
-  translation_key: contentbasename
 
 url_policy:
   canonical:
@@ -25,13 +22,6 @@ translation:
   fallback_providers:
     - deepl
     - google
-  output:
-    draft: true
-    reviewed: false
-    preserve_code_blocks: true
-    preserve_inline_code: true
-    preserve_frontmatter_keys: true
-    preserve_links: true
 
 style:
   pack: .content-i18n/style/na-devops-platform.yaml

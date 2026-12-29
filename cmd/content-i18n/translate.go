@@ -51,30 +51,25 @@ func printSection(title, body string) {
 	}
 }
 
-// reviewPair parses --file and --source, which are both required, and reviews them.
-func reviewPair(flags *flag.FlagSet, args []string, fileHelp string) (*core.ReviewResult, error) {
-	file := flags.String("file", "", fileHelp)
-	source := flags.String("source", "", "source file for comparison")
-	configPath := parseFlags(flags, args)
-
-	if *file == "" || *source == "" {
-		return nil, pairUsage(flags.Name())
-	}
-
-	cfg, err := loadConfig(configPath)
-	if err != nil {
-		return nil, err
-	}
-
-	return core.TranslateReview(cfg, *source, *file)
-}
-
 func pairUsage(command string) usageError {
 	return usageError("usage: content-i18n " + command + " --file <target.md> --source <source.md>")
 }
 
 func runReview(flags *flag.FlagSet, args []string) error {
-	result, err := reviewPair(flags, args, "target file to review")
+	file := flags.String("file", "", "target file to review")
+	source := flags.String("source", "", "source file for comparison")
+	configPath := parseFlags(flags, args)
+
+	if *file == "" || *source == "" {
+		return pairUsage(flags.Name())
+	}
+
+	cfg, err := loadConfig(configPath)
+	if err != nil {
+		return err
+	}
+
+	result, err := core.TranslateReview(cfg, *source, *file)
 	if err != nil {
 		return err
 	}
@@ -95,25 +90,6 @@ func runReview(flags *flag.FlagSet, args []string) error {
 		return errFailed
 	}
 	return nil
-}
-
-func runRepairPlan(flags *flag.FlagSet, args []string) error {
-	result, err := reviewPair(flags, args, "target file with repaired content")
-	if err != nil {
-		return err
-	}
-
-	if result.Passed {
-		fmt.Println("REPAIR OK")
-		fmt.Printf("source_words: %d, target_words: %d, ratio: %s\n", result.SourceWords, result.TargetWords, result.WordRatio)
-		return nil
-	}
-
-	fmt.Println("REPAIR FAILED")
-	for _, issue := range result.Issues {
-		fmt.Printf("  [%s] [%s] %s: %s\n", issue.Severity, issue.Field, issue.Section, issue.Message)
-	}
-	return errFailed
 }
 
 func runSyncStatus(flags *flag.FlagSet, args []string) error {
