@@ -118,14 +118,6 @@ func TestValidateSite_PublicDirMissing(t *testing.T) {
 	}
 }
 
-func setupHugoProject(t *testing.T, tmpDir string) {
-	t.Helper()
-	os.MkdirAll(filepath.Join(tmpDir, "content"), 0755)
-	os.WriteFile(filepath.Join(tmpDir, "hugo.toml"), []byte(`baseURL = "https://example.org/"
-title = "Test Site"
-`), 0644)
-}
-
 func TestValidateSite_CanonicalPathMissing(t *testing.T) {
 	tmpDir := t.TempDir()
 	publicDir := filepath.Join(tmpDir, "public")

@@ -89,14 +89,16 @@ func Load(path string) (*Config, error) {
 	}
 
 	cfgDir := filepath.Dir(path)
-	if err := resolvePaths(&cfg, cfgDir); err != nil {
-		return nil, err
-	}
 	cfg.ConfigDir = cfgDir
+	cfg.Paths.Source = cfg.Resolve(cfg.Paths.Source)
+	for lang, target := range cfg.Paths.Targets {
+		cfg.Paths.Targets[lang] = cfg.Resolve(target)
+	}
 
 	if err := validate(&cfg); err != nil {
 		return nil, err
 	}
+	setDefaults(&cfg)
 
 	return &cfg, nil
 }
@@ -105,16 +107,12 @@ func (c *Config) StatusFilePath() string {
 	return filepath.Join(c.ConfigDir, ".content-i18n", "status.json")
 }
 
-func resolvePaths(cfg *Config, cfgDir string) error {
-	if !filepath.IsAbs(cfg.Paths.Source) {
-		cfg.Paths.Source = filepath.Join(cfgDir, cfg.Paths.Source)
+// Resolve returns path relative to the config file's directory.
+func (c *Config) Resolve(path string) string {
+	if filepath.IsAbs(path) {
+		return path
 	}
-	for lang, target := range cfg.Paths.Targets {
-		if !filepath.IsAbs(target) {
-			cfg.Paths.Targets[lang] = filepath.Join(cfgDir, target)
-		}
-	}
-	return nil
+	return filepath.Join(c.ConfigDir, path)
 }
 
 // validateTargetLanguage allows Chinese output only in Traditional Chinese.
@@ -164,6 +162,10 @@ func validate(cfg *Config) error {
 		}
 	}
 
+	return nil
+}
+
+func setDefaults(cfg *Config) {
 	if cfg.Style.Tone.AbstractOpenerThreshold == 0 {
 		cfg.Style.Tone.AbstractOpenerThreshold = 3
 	}
@@ -173,6 +175,4 @@ func validate(cfg *Config) error {
 	if len(cfg.Style.Tone.HeadingDocLikePrefixes) == 0 {
 		cfg.Style.Tone.HeadingDocLikePrefixes = []string{"overview of", "introduction to", "prerequisites for", "what is", "definition of"}
 	}
-
-	return nil
 }

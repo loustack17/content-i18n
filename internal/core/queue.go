@@ -1,7 +1,6 @@
 package core
 
 import (
-	"path/filepath"
 	"sort"
 	"strings"
 
@@ -9,21 +8,13 @@ import (
 	"github.com/loustack17/content-i18n/internal/content"
 )
 
-type QueueEntry struct {
-	SourcePath string             `json:"source_path"`
-	TargetPath string             `json:"target_path"`
-	Language   string             `json:"language"`
-	Status     content.FileStatus `json:"status"`
-	SourceHash string             `json:"source_hash"`
-}
-
 type BatchStatus struct {
-	Total     int          `json:"total"`
-	Completed int          `json:"completed"`
-	Stale     int          `json:"stale"`
-	Missing   int          `json:"missing"`
-	Next      *QueueEntry  `json:"next"`
-	Queue     []QueueEntry `json:"queue"`
+	Total     int        `json:"total"`
+	Completed int        `json:"completed"`
+	Stale     int        `json:"stale"`
+	Missing   int        `json:"missing"`
+	Next      *FileInfo  `json:"next"`
+	Queue     []FileInfo `json:"queue"`
 }
 
 func TranslationQueue(cfg *config.Config, group string) (*BatchStatus, error) {
@@ -32,76 +23,34 @@ func TranslationQueue(cfg *config.Config, group string) (*BatchStatus, error) {
 		return nil, err
 	}
 
-	var filtered []content.FileInfo
+	var filtered []FileInfo
 	for _, f := range files {
-		if group != "" && !matchesGroup(f.SourcePath, group) {
-			continue
+		if strings.Contains(strings.ToLower(f.SourcePath), strings.ToLower(group)) {
+			filtered = append(filtered, f)
 		}
-		filtered = append(filtered, f)
 	}
-
 	sort.SliceStable(filtered, func(i, j int) bool {
 		return filtered[i].SourcePath < filtered[j].SourcePath
 	})
 
-	total := len(filtered)
-	completed := 0
-	stale := 0
-	missing := 0
-	var queue []QueueEntry
-
-	for _, f := range filtered {
-		entry := QueueEntry{
-			SourcePath: f.SourcePath,
-			TargetPath: f.TargetPath,
-			Language:   f.Language,
-			Status:     f.Status,
-			SourceHash: f.SourceHash,
-		}
-
-		switch f.Status {
-		case content.StatusExists:
-			completed++
-		case content.StatusStale:
-			stale++
-			queue = append(queue, entry)
-		case content.StatusMissing:
-			missing++
-			queue = append(queue, entry)
-		case content.StatusInvalid:
-			queue = append(queue, entry)
-		}
+	counts := content.CountByStatus(filtered)
+	status := &BatchStatus{
+		Total:     len(filtered),
+		Completed: counts[content.StatusExists],
+		Stale:     counts[content.StatusStale],
+		Missing:   counts[content.StatusMissing],
+		Queue:     content.MissingTranslations(filtered),
 	}
-
-	var next *QueueEntry
-	if len(queue) > 0 {
-		next = &queue[0]
+	if len(status.Queue) > 0 {
+		status.Next = &status.Queue[0]
 	}
-
-	return &BatchStatus{
-		Total:     total,
-		Completed: completed,
-		Stale:     stale,
-		Missing:   missing,
-		Next:      next,
-		Queue:     queue,
-	}, nil
+	return status, nil
 }
 
-func NextTranslation(cfg *config.Config, group string) (*QueueEntry, error) {
+func NextTranslation(cfg *config.Config, group string) (*FileInfo, error) {
 	status, err := TranslationQueue(cfg, group)
 	if err != nil {
 		return nil, err
 	}
 	return status.Next, nil
-}
-
-func matchesGroup(sourcePath string, group string) bool {
-	groupLower := strings.ToLower(group)
-	sourceLower := strings.ToLower(sourcePath)
-	dir := strings.ToLower(filepath.Base(filepath.Dir(sourcePath)))
-	parentDir := strings.ToLower(filepath.Base(filepath.Dir(filepath.Dir(sourcePath))))
-	return strings.Contains(dir, groupLower) ||
-		strings.Contains(parentDir, groupLower) ||
-		strings.Contains(sourceLower, groupLower)
 }

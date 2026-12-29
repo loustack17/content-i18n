@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/loustack17/content-i18n/internal/config"
+	"github.com/loustack17/content-i18n/internal/providers"
 )
 
 type fakeMachine struct {
@@ -51,9 +52,9 @@ func setupMachine(t *testing.T) (*config.Config, string) {
 	return cfg, filepath.Join(dir, "en", "a.md")
 }
 
-func runMachine(t *testing.T, cfg *config.Config, overwrite bool, providers ...NamedProvider) *BatchReport {
+func runMachine(t *testing.T, cfg *config.Config, overwrite bool, machines ...providers.Named) *BatchReport {
 	t.Helper()
-	report, err := TranslateBatch(cfg, BatchOptions{Provider: "auto", Overwrite: overwrite, Providers: providers})
+	report, err := TranslateBatch(cfg, BatchOptions{Provider: "auto", Overwrite: overwrite, Providers: machines})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +63,7 @@ func runMachine(t *testing.T, cfg *config.Config, overwrite bool, providers ...N
 
 func TestMachine_TranslatesAndSyncs(t *testing.T) {
 	cfg, target := setupMachine(t)
-	report := runMachine(t, cfg, false, NamedProvider{"deepl", goodMachine()})
+	report := runMachine(t, cfg, false, providers.Named{Name: "deepl", Provider: goodMachine()})
 	if len(report.Completed) != 1 || report.Completed[0].Provider != "deepl" {
 		t.Fatalf("unexpected report: %+v", report)
 	}
@@ -83,7 +84,7 @@ func TestMachine_FallsBackWhenProviderFailsOrOutputIsInvalid(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			cfg, _ := setupMachine(t)
-			report := runMachine(t, cfg, false, NamedProvider{"deepl", first}, NamedProvider{"google", goodMachine()})
+			report := runMachine(t, cfg, false, providers.Named{Name: "deepl", Provider: first}, providers.Named{Name: "google", Provider: goodMachine()})
 			if len(report.Completed) != 1 || report.Completed[0].Provider != "google" {
 				t.Fatalf("expected google to complete, got %+v", report)
 			}
@@ -96,13 +97,13 @@ func TestMachine_KeepsExistingTargetUnlessOverwrite(t *testing.T) {
 	writeFile(target, "human edited")
 	machine := goodMachine()
 
-	report := runMachine(t, cfg, false, NamedProvider{"deepl", machine})
+	report := runMachine(t, cfg, false, providers.Named{Name: "deepl", Provider: machine})
 	if got, _ := os.ReadFile(target); string(got) != "human edited" || machine.calls != 0 || len(report.Remaining) != 1 {
 		t.Fatalf("existing target must be left alone: %q, %+v", got, report)
 	}
 
 	bad := &fakeMachine{replace: strings.NewReplacer()}
-	report = runMachine(t, cfg, true, NamedProvider{"deepl", bad})
+	report = runMachine(t, cfg, true, providers.Named{Name: "deepl", Provider: bad})
 	if got, _ := os.ReadFile(target); string(got) != "human edited" || len(report.Failed) != 1 {
 		t.Fatalf("a rejected draft must not replace the target: %q, %+v", got, report)
 	}
@@ -110,7 +111,7 @@ func TestMachine_KeepsExistingTargetUnlessOverwrite(t *testing.T) {
 		t.Fatalf("expected the draft path in the error, got %s", report.Failed[0].Error)
 	}
 
-	if report = runMachine(t, cfg, true, NamedProvider{"deepl", machine}); len(report.Completed) != 1 {
+	if report = runMachine(t, cfg, true, providers.Named{Name: "deepl", Provider: machine}); len(report.Completed) != 1 {
 		t.Fatalf("expected overwrite to complete, got %+v", report)
 	}
 }
@@ -135,23 +136,10 @@ func TestProviderNames(t *testing.T) {
 	}
 }
 
-func TestOpenProviders_MissingCredentials(t *testing.T) {
-	t.Setenv("DEEPL_API_KEY", "")
-	t.Setenv("GOOGLE_APPLICATION_CREDENTIALS", "")
-	if _, _, err := openProviders([]string{"deepl", "google"}); err == nil || !strings.Contains(err.Error(), "DEEPL_API_KEY") {
-		t.Fatalf("expected an error naming the missing key, got %v", err)
-	}
-	t.Setenv("DEEPL_API_KEY", "k")
-	providers, warnings, err := openProviders([]string{"deepl", "google"})
-	if err != nil || len(providers) != 1 || len(warnings) != 1 {
-		t.Fatalf("got %v, %v, %v", providers, warnings, err)
-	}
-}
-
 func TestMachine_ConvertsDraftForChineseTargets(t *testing.T) {
 	cfg, _ := setupMachine(t)
 	cfg.Project.SourceLanguage = "en"
-	machine := NamedProvider{"deepl", &fakeMachine{replace: strings.NewReplacer("Deploy", "部署")}}
+	machine := providers.Named{Name: "deepl", Provider: &fakeMachine{replace: strings.NewReplacer("Deploy", "部署")}}
 	source := "---\ntitle: Deploy\ntags: [软件开发, Go]\naliases: [/软件]\n---\nDeploy\n\n```\n# 软件\n```\n"
 
 	zh, err := machineDraft(cfg, machine, source, "zh-TW")

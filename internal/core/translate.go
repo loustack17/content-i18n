@@ -1,7 +1,6 @@
 package core
 
 import (
-	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -36,15 +35,9 @@ func TranslatePrepare(cfg *config.Config, sourceFile string, targetLang string) 
 		return nil, fmt.Errorf("compute target path: %w", err)
 	}
 
-	slug := SlugFromPath(absSource, cfg.Paths.Source)
 	packet, err := GenerateWorkPacket(cfg, absSource, targetLang)
 	if err != nil {
 		return nil, fmt.Errorf("generate work packet: %w", err)
-	}
-
-	sourceData, err := os.ReadFile(absSource)
-	if err != nil {
-		return nil, fmt.Errorf("read source: %w", err)
 	}
 
 	sourceLang := cfg.Project.SourceLanguage
@@ -57,39 +50,16 @@ func TranslatePrepare(cfg *config.Config, sourceFile string, targetLang string) 
 		return nil, err
 	}
 
-	var promptData, glossaryData, styleData, contextData string
-	if data, err := os.ReadFile(packet.PromptPath); err == nil {
-		promptData = string(data)
-	}
-	if data, err := os.ReadFile(packet.GlossaryPath); err == nil {
-		glossaryData = string(data)
-	}
-	if data, err := os.ReadFile(packet.StylePath); err == nil {
-		styleData = string(data)
-	}
-	if data, err := os.ReadFile(packet.ContextPath); err == nil {
-		contextData = string(data)
-	}
-
-	metaData, err := os.ReadFile(packet.MetaPath)
-	if err != nil {
-		return nil, fmt.Errorf("read meta: %w", err)
-	}
-	var meta WorkMeta
-	if err := json.Unmarshal(metaData, &meta); err != nil {
-		return nil, fmt.Errorf("parse meta: %w", err)
-	}
-
 	return &PrepareResult{
-		Slug:        slug,
-		Source:      string(sourceData),
-		Prompt:      promptData,
+		Slug:        SlugFromPath(absSource, cfg.Paths.Source),
+		Source:      packet.Source,
+		Prompt:      packet.Prompt,
 		Review:      reviewPrompt,
 		Polish:      polishPrompt,
-		Glossary:    glossaryData,
-		Style:       styleData,
-		Context:     contextData,
-		Fingerprint: meta.Fingerprint,
+		Glossary:    packet.Glossary,
+		Style:       packet.Style,
+		Context:     packet.Context,
+		Fingerprint: packet.Fingerprint,
 		TargetPath:  targetPath,
 	}, nil
 }

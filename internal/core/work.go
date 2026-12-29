@@ -12,15 +12,16 @@ import (
 	"github.com/loustack17/content-i18n/prompts"
 )
 
+// WorkPacket is what a translator needs for one source file. It is also written
+// to Dir, except for empty parts.
 type WorkPacket struct {
-	Dir          string
-	SourcePath   string
-	TargetPath   string
-	PromptPath   string
-	GlossaryPath string
-	StylePath    string
-	ContextPath  string
-	MetaPath     string
+	Dir         string
+	Source      string
+	Prompt      string
+	Glossary    string
+	Style       string
+	Context     string
+	Fingerprint structure.StructureFingerprint
 }
 
 type WorkMeta struct {
@@ -42,105 +43,98 @@ func SlugFromPath(sourcePath string, sourceRoot string) string {
 	return strings.ReplaceAll(rel, string(filepath.Separator), "-")
 }
 
+func workDir(cfg *config.Config, sourcePath string) string {
+	return filepath.Join("work", SlugFromPath(sourcePath, cfg.Paths.Source))
+}
+
 func GenerateWorkPacket(cfg *config.Config, sourceFile string, targetLang string) (*WorkPacket, error) {
-	slug := SlugFromPath(sourceFile, cfg.Paths.Source)
-	workDir := filepath.Join("work", slug)
-
-	if err := os.MkdirAll(workDir, 0755); err != nil {
-		return nil, fmt.Errorf("create work dir: %w", err)
-	}
-
-	sourceData, err := os.ReadFile(sourceFile)
+	source, err := os.ReadFile(sourceFile)
 	if err != nil {
 		return nil, fmt.Errorf("read source: %w", err)
 	}
-	if err := os.WriteFile(filepath.Join(workDir, "source.md"), sourceData, 0644); err != nil {
-		return nil, err
-	}
-
-	promptData, err := loadPrompt(cfg, "translate-section.md", prompts.Translate(cfg.Project.SourceLanguage, targetLang))
+	prompt, err := loadPrompt(cfg, "translate-section.md", prompts.Translate(cfg.Project.SourceLanguage, targetLang))
 	if err != nil {
 		return nil, err
 	}
-	if err := os.WriteFile(filepath.Join(workDir, "prompt.md"), []byte(promptData), 0644); err != nil {
-		return nil, fmt.Errorf("write prompt: %w", err)
+	glossary, err := readOptional(cfg, cfg.Style.Glossary)
+	if err != nil {
+		return nil, fmt.Errorf("read glossary: %w", err)
+	}
+	style, err := readOptional(cfg, cfg.Style.Pack)
+	if err != nil {
+		return nil, fmt.Errorf("read style: %w", err)
 	}
 
-	if cfg.Style.Glossary != "" {
-		glossaryPath := cfg.Style.Glossary
-		if !filepath.IsAbs(glossaryPath) {
-			glossaryPath = filepath.Join(cfg.ConfigDir, glossaryPath)
-		}
-		if _, err := os.Stat(glossaryPath); err == nil {
-			glossaryData, err := os.ReadFile(glossaryPath)
-			if err != nil {
-				return nil, fmt.Errorf("read glossary: %w", err)
-			}
-			if err := os.WriteFile(filepath.Join(workDir, "glossary.md"), glossaryData, 0644); err != nil {
-				return nil, fmt.Errorf("write glossary: %w", err)
-			}
-		}
-	}
-
-	if cfg.Style.Pack != "" {
-		stylePath := cfg.Style.Pack
-		if !filepath.IsAbs(stylePath) {
-			stylePath = filepath.Join(cfg.ConfigDir, stylePath)
-		}
-		if _, err := os.Stat(stylePath); err == nil {
-			styleData, err := os.ReadFile(stylePath)
-			if err != nil {
-				return nil, fmt.Errorf("read style: %w", err)
-			}
-			if err := os.WriteFile(filepath.Join(workDir, "style.md"), styleData, 0644); err != nil {
-				return nil, fmt.Errorf("write style: %w", err)
-			}
-		}
-	}
-
-	targetPath := filepath.Join(workDir, "target.md")
-	if _, err := os.Stat(targetPath); os.IsNotExist(err) {
-		if err := os.WriteFile(targetPath, []byte{}, 0644); err != nil {
-			return nil, fmt.Errorf("create target: %w", err)
-		}
-	}
-
-	sourceText := string(sourceData)
-	fp := structure.ComputeFingerprint(sourceText)
-	headings := structure.ExtractHeadings(sourceText)
-	urls := structure.UniqueStrings(structure.URLs(sourceText))
+	fp := structure.ComputeFingerprint(string(source))
 	meta := WorkMeta{
 		SourcePath:     sourceFile,
 		TargetLanguage: targetLang,
 		Provider:       "manual",
 		StructureHash:  fp.Hash,
 		Fingerprint:    fp.Fingerprint,
-		Headings:       headings,
-		URLs:           urls,
+		Headings:       structure.ExtractHeadings(string(source)),
+		URLs:           structure.UniqueStrings(structure.URLs(string(source))),
 	}
 	metaData, err := json.MarshalIndent(meta, "", "  ")
 	if err != nil {
 		return nil, fmt.Errorf("marshal meta: %w", err)
 	}
-	if err := os.WriteFile(filepath.Join(workDir, "meta.json"), metaData, 0644); err != nil {
-		return nil, fmt.Errorf("write meta: %w", err)
+
+	packet := &WorkPacket{
+		Dir:         workDir(cfg, sourceFile),
+		Source:      string(source),
+		Prompt:      prompt,
+		Glossary:    glossary,
+		Style:       style,
+		Context:     buildHarnessContext(meta),
+		Fingerprint: fp.Fingerprint,
+	}
+	for _, file := range []struct{ name, text string }{
+		{"source.md", packet.Source},
+		{"prompt.md", packet.Prompt},
+		{"glossary.md", packet.Glossary},
+		{"style.md", packet.Style},
+		{"meta.json", string(metaData)},
+		{"context.md", packet.Context},
+	} {
+		if file.text == "" {
+			continue
+		}
+		if err := writeFile(filepath.Join(packet.Dir, file.name), file.text); err != nil {
+			return nil, err
+		}
 	}
 
-	contextData := buildHarnessContext(meta)
-	if err := os.WriteFile(filepath.Join(workDir, "context.md"), []byte(contextData), 0644); err != nil {
-		return nil, fmt.Errorf("write context: %w", err)
+	targetPath := filepath.Join(packet.Dir, "target.md")
+	if _, err := os.Stat(targetPath); os.IsNotExist(err) {
+		if err := writeFile(targetPath, ""); err != nil {
+			return nil, err
+		}
 	}
+	return packet, nil
+}
 
-	return &WorkPacket{
-		Dir:          workDir,
-		SourcePath:   filepath.Join(workDir, "source.md"),
-		TargetPath:   targetPath,
-		PromptPath:   filepath.Join(workDir, "prompt.md"),
-		GlossaryPath: filepath.Join(workDir, "glossary.md"),
-		StylePath:    filepath.Join(workDir, "style.md"),
-		ContextPath:  filepath.Join(workDir, "context.md"),
-		MetaPath:     filepath.Join(workDir, "meta.json"),
-	}, nil
+// readOptional returns the content of a file named in the config, or "" when it
+// is not set or does not exist.
+func readOptional(cfg *config.Config, path string) (string, error) {
+	if path == "" {
+		return "", nil
+	}
+	data, err := os.ReadFile(cfg.Resolve(path))
+	if err != nil && !os.IsNotExist(err) {
+		return "", err
+	}
+	return string(data), nil
+}
+
+func writeFile(path string, text string) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+		return fmt.Errorf("create dir: %w", err)
+	}
+	if err := os.WriteFile(path, []byte(text), 0644); err != nil {
+		return fmt.Errorf("write file: %w", err)
+	}
+	return nil
 }
 
 // loadPrompt returns prompts/<name> from the consumer repo, or fallback when the
