@@ -37,7 +37,7 @@ var (
 	TableRe   = regexp.MustCompile(`(?m)^\|`)
 	BQRe      = regexp.MustCompile(`(?m)^> `)
 	FenceRe   = regexp.MustCompile("(?m)^```")
-	HeadingRe = regexp.MustCompile(`(?m)^(#{1,6})\s+(.*)`)
+	headingRe = regexp.MustCompile(`(?m)^(#{1,6})\s+(.*)`)
 )
 
 func ExtractBody(markdown string) string {
@@ -71,24 +71,6 @@ func URLLen(text string) int {
 		return len(strings.TrimRight(text[:loc[1]], ".,;:!?*"))
 	}
 	return 0
-}
-
-// StripFences removes fenced code blocks.
-func StripFences(markdown string) string {
-	var out []string
-	fence := ""
-	for _, line := range strings.Split(markdown, "\n") {
-		if fence != "" {
-			if ClosesFence(line, fence) {
-				fence = ""
-			}
-			continue
-		}
-		if fence = FenceMarker(line); fence == "" {
-			out = append(out, line)
-		}
-	}
-	return strings.Join(out, "\n")
 }
 
 var (
@@ -196,17 +178,19 @@ func ComputeFingerprint(markdown string) FingerprintResult {
 	codeBlocks := len(FenceRe.FindAllString(markdown, -1)) / 2
 	markdown = StripFences(markdown)
 	body := ExtractBody(markdown)
+	count := func(re *regexp.Regexp, text string) int { return len(re.FindAllString(text, -1)) }
 
+	h2, h3, h4 := count(H2Re, markdown), count(H3Re, markdown), count(H4Re, markdown)
 	fp := StructureFingerprint{
-		HeadingCount:       len(H2Re.FindAllString(markdown, -1)) + len(H3Re.FindAllString(markdown, -1)) + len(H4Re.FindAllString(markdown, -1)),
-		H2Count:            len(H2Re.FindAllString(markdown, -1)),
-		H3Count:            len(H3Re.FindAllString(markdown, -1)),
-		H4Count:            len(H4Re.FindAllString(markdown, -1)),
-		OrderedListCount:   len(OLRe.FindAllString(body, -1)),
-		UnorderedListCount: len(ULRe.FindAllString(body, -1)),
-		TableCount:         len(TableRe.FindAllString(body, -1)),
+		HeadingCount:       h2 + h3 + h4,
+		H2Count:            h2,
+		H3Count:            h3,
+		H4Count:            h4,
+		OrderedListCount:   count(OLRe, body),
+		UnorderedListCount: count(ULRe, body),
+		TableCount:         count(TableRe, body),
 		ParagraphCount:     CountParagraphs(body),
-		BlockquoteCount:    len(BQRe.FindAllString(body, -1)),
+		BlockquoteCount:    count(BQRe, body),
 		CodeBlockCount:     codeBlocks,
 	}
 
@@ -219,12 +203,10 @@ func ComputeFingerprint(markdown string) FingerprintResult {
 }
 
 func ExtractHeadings(markdown string) []string {
-	matches := HeadingRe.FindAllStringSubmatch(StripFences(markdown), -1)
+	matches := headingRe.FindAllStringSubmatch(StripFences(markdown), -1)
 	out := make([]string, 0, len(matches))
 	for _, m := range matches {
-		if len(m) >= 3 {
-			out = append(out, strings.TrimSpace(m[1]+" "+m[2]))
-		}
+		out = append(out, strings.TrimSpace(m[1]+" "+m[2]))
 	}
 	return out
 }
@@ -237,72 +219,23 @@ func NormalizeHeadingText(heading string) string {
 	return strings.ToLower(strings.TrimSpace(parts[1]))
 }
 
+// CountTableColumns returns the column count of each table that has one in its
+// first row.
 func CountTableColumns(body string) []int {
 	var cols []int
-	var currentTableLines []string
 	inTable := false
-
-	lines := strings.Split(body, "\n")
-	for _, line := range lines {
-		trimmed := strings.TrimSpace(line)
-		if strings.HasPrefix(trimmed, "|") {
-			if !inTable {
-				currentTableLines = []string{}
-				inTable = true
-			}
-			currentTableLines = append(currentTableLines, trimmed)
-		} else {
-			if inTable && len(currentTableLines) > 0 {
-				firstRow := currentTableLines[0]
-				if firstRow == "|---|" || !strings.Contains(firstRow, "---") {
-					cellCount := strings.Count(firstRow, "|") - 1
-					if cellCount > 0 {
-						cols = append(cols, cellCount)
-					}
-				}
-			}
-			inTable = false
-			currentTableLines = nil
-		}
-	}
-	if inTable && len(currentTableLines) > 0 {
-		firstRow := currentTableLines[0]
-		if firstRow == "|---|" || !strings.Contains(firstRow, "---") {
-			cellCount := strings.Count(firstRow, "|") - 1
-			if cellCount > 0 {
-				cols = append(cols, cellCount)
+	for _, line := range strings.Split(body, "\n") {
+		row := strings.TrimSpace(line)
+		isRow := strings.HasPrefix(row, "|")
+		// A first row that is a delimiter, other than "|---|", is not counted.
+		if isRow && !inTable && (row == "|---|" || !strings.Contains(row, "---")) {
+			if n := strings.Count(row, "|") - 1; n > 0 {
+				cols = append(cols, n)
 			}
 		}
+		inTable = isRow
 	}
 	return cols
-}
-
-func CheckOmission(srcBody, tgtBody string) []Violation {
-	srcWords := WordEstimate(Prose(srcBody))
-	tgtWords := WordEstimate(Prose(tgtBody))
-	if srcWords == 0 {
-		return nil
-	}
-	ratio := float64(tgtWords) / float64(srcWords)
-	if ratio < 0.5 {
-		return []Violation{{
-			Field:        "omission",
-			Section:      "body",
-			Message:      fmt.Sprintf("target has %d%% of estimated source length (%d vs %d words)", int(ratio*100), tgtWords, srcWords),
-			SuggestedFix: "check for missing sections, examples, or explanatory text",
-		}}
-	}
-	return nil
-}
-
-// Violation is a validation finding. Advisory findings are reported but do not
-// fail the review.
-type Violation struct {
-	Field        string
-	Section      string
-	Message      string
-	SuggestedFix string
-	Advisory     bool
 }
 
 func UniqueStrings(items []string) []string {
