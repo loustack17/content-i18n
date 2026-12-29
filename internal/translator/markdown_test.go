@@ -131,3 +131,15 @@ func TestTexts_CountMismatchAndNothingToTranslate(t *testing.T) {
 		t.Fatalf("got %q, %v", got, err)
 	}
 }
+
+func TestMarkdown_FenceOnListItemLine(t *testing.T) {
+	doc := "- ```sh\n  echo 你好\n  ```\n- 項目\n1. > ~~~\n   > 原樣\n   > ~~~\n\n結尾\n"
+	p := &fakeProvider{fn: func(string) string { return "X" }}
+	got, err := Markdown(p, doc, "zh-TW", "en")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "- ```sh\n  echo 你好\n  ```\n- X\n1. > ~~~\n   > 原樣\n   > ~~~\n\nX\n"; got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+}

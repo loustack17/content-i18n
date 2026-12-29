@@ -174,9 +174,9 @@ func (s *splitter) run() {
 // verbatimEnd returns the line after a verbatim block starting at i, or i.
 func (s *splitter) verbatimEnd(i int) int {
 	first := unquote(s.lines[i])
-	if fence := structure.FenceMarker(strings.TrimSpace(first)); fence != "" {
+	if fence := structure.FenceMarker(s.lines[i]); fence != "" {
 		for end := i + 1; end < len(s.lines); end++ {
-			if structure.ClosesFence(strings.TrimSpace(unquote(s.lines[end])), fence) {
+			if structure.ClosesFence(s.lines[end], fence) {
 				return end + 1
 			}
 		}

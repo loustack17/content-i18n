@@ -2,6 +2,8 @@ package frontmatter
 
 import (
 	"strings"
+
+	"github.com/loustack17/content-i18n/internal/structure"
 )
 
 type Section struct {
@@ -52,27 +54,20 @@ func headingLevel(line string) int {
 
 func ExtractCodeBlocks(body string) []string {
 	var blocks []string
-	lines := strings.Split(body, "\n")
-	var inBlock bool
 	var block []string
-	var fence string
+	fence := ""
 
-	for _, line := range lines {
-		trimmed := strings.TrimSpace(line)
-		if !inBlock && strings.HasPrefix(trimmed, "```") {
-			inBlock = true
-			fence = trimmed
-			block = []string{line}
+	for _, line := range strings.Split(body, "\n") {
+		if fence == "" {
+			if fence = structure.FenceMarker(line); fence != "" {
+				block = []string{line}
+			}
 			continue
 		}
-		if inBlock {
-			block = append(block, line)
-			trimmed := strings.TrimSpace(line)
-			if trimmed == fence || (strings.HasPrefix(trimmed, "```") && len(trimmed) == 3) {
-				blocks = append(blocks, strings.Join(block, "\n"))
-				inBlock = false
-				block = nil
-			}
+		block = append(block, line)
+		if structure.ClosesFence(line, fence) {
+			blocks = append(blocks, strings.Join(block, "\n"))
+			fence = ""
 		}
 	}
 
