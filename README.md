@@ -131,7 +131,7 @@ A file is complete only when:
 ## Verify
 
 ```bash
-gofmt -w cmd internal
+gofmt -w cmd internal prompts
 go test ./...
 go build ./cmd/content-i18n
 ```

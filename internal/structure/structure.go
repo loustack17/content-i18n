@@ -4,8 +4,10 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"math"
 	"regexp"
 	"strings"
+	"unicode"
 )
 
 type StructureFingerprint struct {
@@ -49,6 +51,91 @@ func ExtractBody(markdown string) string {
 	return markdown
 }
 
+var (
+	inlineCodeRe = regexp.MustCompile("`[^`\n]*`")
+	urlRe        = regexp.MustCompile(`https?://[^\s\)\]"<>]+`)
+)
+
+// StripFences removes fenced code blocks.
+func StripFences(markdown string) string {
+	var out []string
+	fence := ""
+	for _, line := range strings.Split(markdown, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if fence == "" {
+			if marker := fenceMarker(trimmed); marker != "" {
+				fence = marker
+				continue
+			}
+			out = append(out, line)
+			continue
+		}
+		if strings.HasPrefix(trimmed, fence) && strings.Trim(trimmed, fence[:1]) == "" {
+			fence = ""
+		}
+	}
+	return strings.Join(out, "\n")
+}
+
+func fenceMarker(line string) string {
+	for _, char := range []string{"`", "~"} {
+		n := len(line) - len(strings.TrimLeft(line, char))
+		if n >= 3 && !strings.Contains(line[n:], "`") {
+			return line[:n]
+		}
+	}
+	return ""
+}
+
+// Prose removes everything that is copied verbatim: code blocks, inline code,
+// and URLs.
+func Prose(markdown string) string {
+	text := inlineCodeRe.ReplaceAllString(StripFences(markdown), " ")
+	return urlRe.ReplaceAllString(text, " ")
+}
+
+// IsCJK reports whether r is a Han, kana, or Hangul character.
+func IsCJK(r rune) bool {
+	return r >= 0x4E00 && r <= 0x9FFF ||
+		r >= 0x3400 && r <= 0x4DBF ||
+		r >= 0x20000 && r <= 0x2A6DF ||
+		r >= 0xF900 && r <= 0xFAFF ||
+		r >= 0x2F800 && r <= 0x2FA1F ||
+		r >= 0x3040 && r <= 0x30FF ||
+		r >= 0xAC00 && r <= 0xD7AF
+}
+
+// CountWords returns the number of CJK characters and of space-separated words
+// in other scripts.
+func CountWords(text string) (cjk int, words int) {
+	inWord := false
+	for _, r := range text {
+		switch {
+		case IsCJK(r):
+			cjk++
+			inWord = false
+		case unicode.IsLetter(r) || unicode.IsDigit(r):
+			if !inWord {
+				words++
+			}
+			inWord = true
+		case unicode.IsSpace(r):
+			inWord = false
+		}
+	}
+	return cjk, words
+}
+
+// cjkWordWeight is roughly how many English words one CJK character carries.
+const cjkWordWeight = 0.6
+
+// WordEstimate returns a length in English-word equivalents, so that texts in
+// different scripts can be compared.
+func WordEstimate(text string) int {
+	cjk, words := CountWords(text)
+	return words + int(math.Round(float64(cjk)*cjkWordWeight))
+}
+
 func CountParagraphs(body string) int {
 	lines := strings.Split(body, "\n")
 	count := 0
@@ -78,6 +165,8 @@ func CountParagraphs(body string) int {
 }
 
 func ComputeFingerprint(markdown string) FingerprintResult {
+	codeBlocks := len(FenceRe.FindAllString(markdown, -1)) / 2
+	markdown = StripFences(markdown)
 	body := ExtractBody(markdown)
 
 	fp := StructureFingerprint{
@@ -90,7 +179,7 @@ func ComputeFingerprint(markdown string) FingerprintResult {
 		TableCount:         len(TableRe.FindAllString(body, -1)),
 		ParagraphCount:     CountParagraphs(body),
 		BlockquoteCount:    len(BQRe.FindAllString(body, -1)),
-		CodeBlockCount:     len(FenceRe.FindAllString(markdown, -1)) / 2,
+		CodeBlockCount:     codeBlocks,
 	}
 
 	data, err := json.Marshal(fp)
@@ -102,7 +191,7 @@ func ComputeFingerprint(markdown string) FingerprintResult {
 }
 
 func ExtractHeadings(markdown string) []string {
-	matches := HeadingRe.FindAllStringSubmatch(markdown, -1)
+	matches := HeadingRe.FindAllStringSubmatch(StripFences(markdown), -1)
 	out := make([]string, 0, len(matches))
 	for _, m := range matches {
 		if len(m) >= 3 {
@@ -161,8 +250,8 @@ func CountTableColumns(body string) []int {
 }
 
 func CheckOmission(srcBody, tgtBody string) []Violation {
-	srcWords := len(strings.Fields(srcBody))
-	tgtWords := len(strings.Fields(tgtBody))
+	srcWords := WordEstimate(Prose(srcBody))
+	tgtWords := WordEstimate(Prose(tgtBody))
 	if srcWords == 0 {
 		return nil
 	}
@@ -171,18 +260,21 @@ func CheckOmission(srcBody, tgtBody string) []Violation {
 		return []Violation{{
 			Field:        "omission",
 			Section:      "body",
-			Message:      fmt.Sprintf("target has %d%% of source word count (%d vs %d words)", int(ratio*100), tgtWords, srcWords),
+			Message:      fmt.Sprintf("target has %d%% of estimated source length (%d vs %d words)", int(ratio*100), tgtWords, srcWords),
 			SuggestedFix: "check for missing sections, examples, or explanatory text",
 		}}
 	}
 	return nil
 }
 
+// Violation is a validation finding. Advisory findings are reported but do not
+// fail the review.
 type Violation struct {
 	Field        string
 	Section      string
 	Message      string
 	SuggestedFix string
+	Advisory     bool
 }
 
 func UniqueStrings(items []string) []string {

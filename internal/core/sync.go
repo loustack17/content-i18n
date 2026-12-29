@@ -4,9 +4,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/loustack17/content-i18n/internal/config"
 	"github.com/loustack17/content-i18n/internal/content"
+	"github.com/loustack17/content-i18n/internal/validator"
 )
 
 type SyncStatusResult struct {
@@ -58,7 +60,7 @@ func SyncStatus(cfg *config.Config, targetPath string, sourcePath string) (*Sync
 		return nil, fmt.Errorf("validate target: %w", err)
 	}
 	if !result.Passed {
-		return nil, fmt.Errorf("validation failed: %v", result.Violations)
+		return nil, fmt.Errorf("validation failed: %v", validator.Blocking(result.Violations))
 	}
 
 	srcHash, err := content.FileHash(absSource)
@@ -96,5 +98,5 @@ func hasPrefix(path, prefix string) bool {
 	if err != nil {
 		return false
 	}
-	return rel != "" && rel != "." && !filepath.IsAbs(rel)
+	return rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }

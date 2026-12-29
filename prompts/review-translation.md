@@ -1,29 +1,14 @@
-Review this translation against the source for fidelity-first compliance.
+Check this {{target_language}} translation against the {{source_language}} source. The review tool only checks structure, so this step has to catch wrong meaning.
 
-FIDELITY CHECKS (fail if any violated):
-- code blocks unchanged (byte-for-byte match)
-- inline code unchanged
-- heading count and hierarchy match source exactly
-- list count and nesting match source exactly
-- table count and dimensions match source exactly
-- paragraph count per section matches source
-- all URLs preserved exactly
-- all examples and code samples present
-- all references, citations, and footnotes preserved
-- argument flow matches source (introduction → problem → analysis → solution → conclusion)
-- no sections added, removed, merged, or split
-- no editorial commentary, opinions, or summaries added
-- style class matches source (debugging walkthrough, tutorial, post-mortem, etc.)
+Go paragraph by paragraph. For each source paragraph, compare it with its translation and look for:
+- omissions: a fact, condition, step, or caveat is missing
+- mistranslations: wrong meaning, actor, negation, number, tense, or cause and effect
+- additions: something the source does not say
+- changed certainty: "may" became "will", or a plan became a result
+- terms: glossary concepts translated inconsistently or wrongly
+- leftovers: {{source_language}} prose that should have been translated
+- awkward passages that still follow {{source_language}} word order
 
-QUALITY CHECKS:
-- glossary terms applied when source terms present
-- no invented facts
-- no missing troubleshooting steps
-- clear DevOps/Platform wording
-- no awkward literal Chinese phrasing
-- title uses natural English capitalization
+For each problem, quote the source, quote the translation, and give the fix. Then apply the fixes to the target file.
 
-Return:
-1. pass or fail
-2. exact issues with section reference
-3. corrected Markdown if fail
+Do not report a change of sentence order or wording that keeps the meaning.

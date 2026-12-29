@@ -485,3 +485,27 @@ This is step two.
 		t.Fatalf("expected review to pass for good translation, got: %v", reviewResult.Issues)
 	}
 }
+
+func TestPrepare_BuiltInPromptsAndTargetPathReachSync(t *testing.T) {
+	tmpDir, cfg := setupTestDir(t)
+	t.Chdir(tmpDir)
+	os.RemoveAll(filepath.Join(tmpDir, "prompts"))
+
+	sourcePath := filepath.Join(tmpDir, "src", "flow.md")
+	os.WriteFile(sourcePath, []byte("---\ntitle: 部署\n---\n## 問題\n\n我們手動部署。\n"), 0644)
+
+	result, err := core.TranslatePrepare(cfg, sourcePath, "en")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, prompt := range map[string]string{"prompt": result.Prompt, "review": result.Review, "polish": result.Polish} {
+		if prompt == "" || strings.Contains(prompt, "{{") {
+			t.Fatalf("%s prompt is empty or unrendered: %q", name, prompt)
+		}
+	}
+
+	os.WriteFile(result.TargetPath, []byte("---\ntitle: Deployment\nsource_lang: zh-TW\ntarget_lang: en\ndraft: true\n---\n## The Problem\n\nWe deployed by hand.\n"), 0644)
+	if _, err := core.SyncStatus(cfg, result.TargetPath, sourcePath); err != nil {
+		t.Fatalf("prepare target_path must be accepted by sync-status: %v", err)
+	}
+}

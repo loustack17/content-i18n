@@ -89,3 +89,16 @@ paths:
 		t.Fatal("expected error for missing target_languages")
 	}
 }
+
+func TestValidateTargetLanguage_TraditionalChineseOnly(t *testing.T) {
+	for _, lang := range []string{"en", "ja", "zh-TW", "zh-Hant"} {
+		if err := validateTargetLanguage(lang); err != nil {
+			t.Errorf("%s: unexpected error: %v", lang, err)
+		}
+	}
+	for _, lang := range []string{"zh", "zh-CN", "zh-Hans", "zh-SG"} {
+		if err := validateTargetLanguage(lang); err == nil {
+			t.Errorf("%s: expected error", lang)
+		}
+	}
+}

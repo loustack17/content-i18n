@@ -313,6 +313,8 @@ func runPrepare(args []string) {
 	if result.Prompt != "" {
 		fmt.Printf("\n--- prompt ---\n%s\n", result.Prompt)
 	}
+	fmt.Printf("\n--- review prompt ---\n%s\n", result.Review)
+	fmt.Printf("\n--- polish prompt ---\n%s\n", result.Polish)
 	if result.Glossary != "" {
 		fmt.Printf("\n--- glossary ---\n%s\n", result.Glossary)
 	}

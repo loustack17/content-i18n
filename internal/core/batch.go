@@ -5,12 +5,13 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"unicode"
 
 	"github.com/loustack17/content-i18n/internal/config"
 	"github.com/loustack17/content-i18n/internal/frontmatter"
 	"github.com/loustack17/content-i18n/internal/providers/deepl"
 	"github.com/loustack17/content-i18n/internal/providers/google"
+	"github.com/loustack17/content-i18n/internal/structure"
+	"github.com/loustack17/content-i18n/internal/validator"
 )
 
 type BatchFileResult struct {
@@ -233,6 +234,9 @@ func processFile(cfg *config.Config, entry QueueEntry, translator Translator, op
 }
 
 func hasCJKInTarget(targetPath string, targetLang string) (bool, error) {
+	if validator.UsesCJK(targetLang) {
+		return false, nil
+	}
 	data, err := os.ReadFile(targetPath)
 	if err != nil {
 		return false, fmt.Errorf("read target for CJK check: %w", err)
@@ -241,31 +245,21 @@ func hasCJKInTarget(targetPath string, targetLang string) (bool, error) {
 	if err != nil {
 		return false, fmt.Errorf("parse target frontmatter for CJK check: %w", err)
 	}
-	for _, r := range doc.Body {
-		if isCJK(r) && !unicode.IsSpace(r) {
+	for _, r := range structure.Prose(doc.Body) {
+		if structure.IsCJK(r) {
 			return true, nil
 		}
 	}
 	for _, v := range doc.RawMeta {
 		if s, ok := v.(string); ok {
 			for _, r := range s {
-				if isCJK(r) {
+				if structure.IsCJK(r) {
 					return true, nil
 				}
 			}
 		}
 	}
 	return false, nil
-}
-
-func isCJK(r rune) bool {
-	return r >= 0x4E00 && r <= 0x9FFF ||
-		r >= 0x3400 && r <= 0x4DBF ||
-		r >= 0x20000 && r <= 0x2A6DF ||
-		r >= 0xF900 && r <= 0xFAFF ||
-		r >= 0x2F800 && r <= 0x2FA1F ||
-		r >= 0x3040 && r <= 0x30FF ||
-		r >= 0xAC00 && r <= 0xD7AF
 }
 
 func appendRemaining(entries []QueueEntry, processed int) []BatchFileResult {

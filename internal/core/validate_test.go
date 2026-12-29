@@ -270,8 +270,8 @@ Identity is important for identity providers.
 	if err != nil {
 		t.Fatal(err)
 	}
-	if result.Passed {
-		t.Fatalf("expected tone validation to fail, but got PASS. Violations: %v", result.Violations)
+	if !result.Passed {
+		t.Fatalf("tone findings are advisory and must not fail validation: %v", result.Violations)
 	}
 
 	foundTone := false

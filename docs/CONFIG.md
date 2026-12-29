@@ -48,6 +48,18 @@ content-i18n init --type generic-markdown --output ./content-i18n.yaml
 - source root must exist
 - target root can be created later
 
+## Target languages
+
+Chinese output must be `zh-TW` or `zh-Hant`. `zh` and `zh-CN` targets are rejected.
+
+## Prompts
+
+`prepare` returns built-in prompts. To override one, create it next to `content-i18n.yaml`:
+
+- `prompts/translate-section.md`
+- `prompts/review-translation.md`
+- `prompts/polish.md`
+
 ## Provider secrets
 
 Set provider names in `content-i18n.yaml`.

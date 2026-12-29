@@ -21,7 +21,7 @@ func allToolSpecs(s *Server) []toolSpec {
 		},
 		{
 			def: mcp.NewTool("content_i18n_prepare_translation",
-				mcp.WithDescription("Prepare everything needed to translate a source file. Returns source content, prompt, glossary, style rules, structure fingerprint, and target path. Replaces read_source + create_work_packet."),
+				mcp.WithDescription("Prepare everything needed to translate a source file. Returns source content, prompt, glossary, style rules, structure fingerprint, and target path. Follow prompt and write the file to target_path, then apply review_prompt to check meaning against the source, then polish_prompt, then recheck meaning before content_i18n_review_translation."),
 				mcp.WithString("source",
 					mcp.Required(),
 					mcp.Description("Absolute path to source file"),
@@ -35,7 +35,7 @@ func allToolSpecs(s *Server) []toolSpec {
 		},
 		{
 			def: mcp.NewTool("content_i18n_review_translation",
-				mcp.WithDescription("Review a translation against its source. Returns passed, ready_to_sync, word ratio, and severity-tagged issues. ready_to_sync=true means the translation passes all structural and content checks and can be synced without further repair."),
+				mcp.WithDescription("Review a translation against its source. Returns passed, ready_to_sync, word ratio, and severity-tagged issues. Only structure, leftover source text, and Simplified Chinese are checked, not meaning: apply review_prompt from prepare first. Errors block sync; warnings are suggestions and should not be fixed at the cost of natural wording."),
 				mcp.WithString("source",
 					mcp.Required(),
 					mcp.Description("Absolute path to source file"),

@@ -14,6 +14,8 @@ import (
 )
 
 type ValidateOptions struct {
+	// TargetLang falls back to target_lang in the target frontmatter.
+	TargetLang   string
 	GlossaryPath string
 	BannedWords  []string
 	ToneChecks   ToneCheckOptions
@@ -56,15 +58,11 @@ func Validate(targetPath string, sourcePath string, opts *ValidateOptions) ([]Vi
 		violations = append(violations, Violation{Field: "draft", Section: "header", Message: "draft should be true until reviewed", SuggestedFix: "set draft: true"})
 	}
 
-	cjkInTitle := countCJK(targetDoc.Metadata.Title)
-	if cjkInTitle > 0 {
-		violations = append(violations, Violation{Field: "title", Section: "header", Message: fmt.Sprintf("title contains %d CJK character(s)", cjkInTitle), SuggestedFix: "translate title to target language"})
+	targetLang := targetDoc.Metadata.TargetLang
+	if opts != nil && opts.TargetLang != "" {
+		targetLang = opts.TargetLang
 	}
-
-	cjkRatio := cjkRatioInBody(targetDoc.Body)
-	if cjkRatio > 0.05 {
-		violations = append(violations, Violation{Field: "language", Section: "body", Message: fmt.Sprintf("CJK ratio %.1f%% exceeds 5%% threshold", cjkRatio*100), SuggestedFix: "translate CJK content or wrap in code/quote"})
-	}
+	violations = append(violations, checkLanguage(targetContent, targetDoc, targetLang)...)
 
 	if targetDoc.Metadata.SourceLang == "" {
 		violations = append(violations, Violation{Field: "language", Section: "header", Message: "source language metadata missing", SuggestedFix: "add source_lang to frontmatter"})
@@ -74,8 +72,8 @@ func Validate(targetPath string, sourcePath string, opts *ValidateOptions) ([]Vi
 		violations = append(violations, Violation{Field: "language", Section: "header", Message: "target language metadata missing", SuggestedFix: "add target_lang to frontmatter"})
 	}
 
-	if !isTitleCapitalized(targetDoc.Metadata.Title) {
-		violations = append(violations, Violation{Field: "title", Section: "header", Message: "title does not use natural English capitalization", SuggestedFix: "use title case for English titles"})
+	if isEnglish(targetLang) && !isTitleCapitalized(targetDoc.Metadata.Title) {
+		violations = append(violations, Violation{Field: "title", Section: "header", Message: "title does not use natural English capitalization", SuggestedFix: "use title case for English titles", Advisory: true})
 	}
 
 	if sourcePath == "" {
@@ -164,8 +162,8 @@ func Validate(targetPath string, sourcePath string, opts *ValidateOptions) ([]Vi
 		glossaryTerms, err := loadGlossaryTerms(opts.GlossaryPath)
 		if err == nil {
 			for _, term := range glossaryTerms {
-				if strings.Contains(sourceContent, term.Source) && !strings.Contains(targetContent, term.Target) {
-					violations = append(violations, Violation{Field: "glossary", Section: "body", Message: fmt.Sprintf("glossary term %q -> %q not found in target", term.Source, term.Target), SuggestedFix: "add glossary term to translation"})
+				if strings.Contains(sourceContent, term.Source) && !strings.Contains(strings.ToLower(targetContent), strings.ToLower(term.Target)) {
+					violations = append(violations, Violation{Field: "glossary", Section: "body", Message: fmt.Sprintf("glossary term %q -> %q not found in target", term.Source, term.Target), SuggestedFix: "check that the term is translated consistently", Advisory: true})
 				}
 			}
 		}
@@ -233,43 +231,6 @@ func loadGlossaryTerms(path string) ([]GlossaryTerm, error) {
 	return terms, nil
 }
 
-func countCJK(s string) int {
-	count := 0
-	for _, r := range s {
-		if isCJK(r) {
-			count++
-		}
-	}
-	return count
-}
-
-func cjkRatioInBody(body string) float64 {
-	total := 0
-	cjk := 0
-	for _, r := range body {
-		if unicode.IsLetter(r) || unicode.IsDigit(r) || isCJK(r) {
-			total++
-			if isCJK(r) {
-				cjk++
-			}
-		}
-	}
-	if total == 0 {
-		return 0
-	}
-	return float64(cjk) / float64(total)
-}
-
-func isCJK(r rune) bool {
-	return r >= 0x4E00 && r <= 0x9FFF ||
-		r >= 0x3400 && r <= 0x4DBF ||
-		r >= 0x20000 && r <= 0x2A6DF ||
-		r >= 0xF900 && r <= 0xFAFF ||
-		r >= 0x2F800 && r <= 0x2FA1F ||
-		r >= 0x3040 && r <= 0x30FF ||
-		r >= 0xAC00 && r <= 0xD7AF
-}
-
 func isTitleCapitalized(title string) bool {
 	if title == "" {
 		return true
@@ -324,6 +285,7 @@ func checkAbstractOpeners(body string, threshold int) []Violation {
 			Section:      "body",
 			Message:      fmt.Sprintf("%d repeated abstract openers (e.g. 'The ... is ...') exceed threshold %d", len(matches), threshold),
 			SuggestedFix: "vary sentence openers; use active voice or concrete subjects",
+			Advisory:     true,
 		}}
 	}
 	return nil
@@ -350,6 +312,7 @@ func checkAbstractTermOveruse(body string, abstractTerms []string, glossaryPath 
 				Section:      "body",
 				Message:      fmt.Sprintf("abstract term %q appears %d times; prefer concrete glossary terms", term, count),
 				SuggestedFix: "replace with concrete terminology or approved glossary equivalent",
+				Advisory:     true,
 			}}
 		}
 	}
@@ -373,6 +336,7 @@ func checkHeadingPhrasing(body string, docLikePrefixes []string) []Violation {
 					Section:      "heading",
 					Message:      fmt.Sprintf("heading %q uses doc-like prefix %q", headingText, prefix),
 					SuggestedFix: "use blog-style action/outcome headings instead of documentation labels",
+					Advisory:     true,
 				})
 			}
 		}
@@ -386,20 +350,22 @@ func checkStructure(source, target string) []Violation {
 	srcBody := structure.ExtractBody(source)
 	tgtBody := structure.ExtractBody(target)
 
-	srcH2 := len(structure.H2Re.FindAllString(source, -1))
-	tgtH2 := len(structure.H2Re.FindAllString(target, -1))
+	srcText, tgtText := structure.StripFences(source), structure.StripFences(target)
+
+	srcH2 := len(structure.H2Re.FindAllString(srcText, -1))
+	tgtH2 := len(structure.H2Re.FindAllString(tgtText, -1))
 	if srcH2 != tgtH2 {
 		violations = append(violations, Violation{Field: "structure", Section: "headings", Message: fmt.Sprintf("target has %d H2 headings, source has %d", tgtH2, srcH2), SuggestedFix: "preserve heading hierarchy from source"})
 	}
 
-	srcH3 := len(structure.H3Re.FindAllString(source, -1))
-	tgtH3 := len(structure.H3Re.FindAllString(target, -1))
+	srcH3 := len(structure.H3Re.FindAllString(srcText, -1))
+	tgtH3 := len(structure.H3Re.FindAllString(tgtText, -1))
 	if srcH3 != tgtH3 {
 		violations = append(violations, Violation{Field: "structure", Section: "headings", Message: fmt.Sprintf("target has %d H3 headings, source has %d", tgtH3, srcH3), SuggestedFix: "preserve heading hierarchy from source"})
 	}
 
-	srcH4 := len(structure.H4Re.FindAllString(source, -1))
-	tgtH4 := len(structure.H4Re.FindAllString(target, -1))
+	srcH4 := len(structure.H4Re.FindAllString(srcText, -1))
+	tgtH4 := len(structure.H4Re.FindAllString(tgtText, -1))
 	if srcH4 != tgtH4 {
 		violations = append(violations, Violation{Field: "structure", Section: "headings", Message: fmt.Sprintf("target has %d H4 headings, source has %d", tgtH4, srcH4), SuggestedFix: "preserve heading hierarchy from source"})
 	}
@@ -476,7 +442,7 @@ func checkStructure(source, target string) []Violation {
 	srcParas := structure.CountParagraphs(srcBody)
 	tgtParas := structure.CountParagraphs(tgtBody)
 	if srcParas != tgtParas {
-		violations = append(violations, Violation{Field: "structure", Section: "paragraphs", Message: fmt.Sprintf("target has %d paragraphs, source has %d", tgtParas, srcParas), SuggestedFix: "preserve paragraph count from source; do not merge or split paragraphs"})
+		violations = append(violations, Violation{Field: "structure", Section: "paragraphs", Message: fmt.Sprintf("target has %d paragraphs, source has %d", tgtParas, srcParas), SuggestedFix: "preserve paragraph count from source; do not merge or split paragraphs", Advisory: true})
 	}
 
 	violations = append(violations, structure.CheckOmission(srcBody, tgtBody)...)
@@ -541,7 +507,7 @@ func isTechnicalInline(span string) bool {
 		return false
 	}
 	for _, r := range span {
-		if isCJK(r) {
+		if structure.IsCJK(r) {
 			return false
 		}
 	}
