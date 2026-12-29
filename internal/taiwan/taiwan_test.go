@@ -46,3 +46,9 @@ func TestConvert_ResultPassesCheck(t *testing.T) {
 		}
 	}
 }
+
+func TestConvert_KeepsReferenceLinksWorking(t *testing.T) {
+	if got, want := Convert("看[软件][软]\n\n[软]: /u"), "看[軟體][软]\n\n[软]: /u"; got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+}
