@@ -22,7 +22,8 @@ type ApplyResult struct {
 	New      []byte
 }
 
-// ApplyWork validates work/<slug>/target.md and writes it to its target path.
+// ApplyWork validates work/<slug>/target.md and writes it to its target path. The
+// result is also returned with an error that follows a forced override.
 func ApplyWork(cfg *config.Config, slug string, dryRun bool, force bool) (*ApplyResult, error) {
 	dir := filepath.Join("work", slug)
 	metaData, err := os.ReadFile(filepath.Join(dir, "meta.json"))
@@ -56,25 +57,26 @@ func ApplyWork(cfg *config.Config, slug string, dryRun bool, force bool) (*Apply
 		return nil, fmt.Errorf("validation failed: %v", violations)
 	}
 
+	result := &ApplyResult{Overridden: violations, New: draft}
 	targetPath, err := content.TargetPath(cfg, meta.SourcePath, meta.TargetLanguage)
 	if err != nil {
-		return nil, fmt.Errorf("compute target path: %w", err)
+		return result, fmt.Errorf("compute target path: %w", err)
 	}
-	result := &ApplyResult{TargetPath: targetPath, Overridden: violations, New: draft}
+	result.TargetPath = targetPath
 	if dryRun {
 		result.Existing, _ = os.ReadFile(targetPath)
 		return result, nil
 	}
 
 	if err := writeFile(targetPath, string(draft)); err != nil {
-		return nil, fmt.Errorf("write target: %w", err)
+		return result, fmt.Errorf("write target: %w", err)
 	}
 	hash, err := content.FileHash(meta.SourcePath)
 	if err != nil {
-		return nil, fmt.Errorf("compute source hash: %w", err)
+		return result, fmt.Errorf("compute source hash: %w", err)
 	}
 	if err := content.WriteStatusEntry(cfg, meta.SourcePath, meta.TargetLanguage, hash); err != nil {
-		return nil, fmt.Errorf("update status: %w", err)
+		return result, fmt.Errorf("update status: %w", err)
 	}
 	return result, nil
 }

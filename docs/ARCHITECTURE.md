@@ -51,6 +51,16 @@ Core does not own:
 Provider secrets are not stored in config.
 Runtime reads them from process environment.
 
+## Where to add things
+
+| To add | Edit |
+|---|---|
+| CLI command | one entry in `commands` in `cmd/content-i18n/main.go`, plus its run function |
+| MCP tool | one entry in `allToolSpecs` in `internal/mcp/tools.go`, plus its handler |
+| validation rule | one function, listed in `targetChecks`, `sourceChecks`, or `styleChecks` in `internal/validator/validator.go` |
+| translation provider | one package with `TranslateBatch`, listed in `registry` in `internal/providers/providers.go` |
+| starter type | one template in `internal/core/templates`, listed in `configTemplates` in `internal/core/init.go` |
+
 ## Main flows
 
 ### Init
