@@ -1,37 +1,34 @@
-You are translating a technical blog post from Traditional Chinese to North American technical English.
+Translate this technical document from {{source_language}} to {{target_language}}.
 
-Audience: DevOps, Platform, SRE, and backend engineers in Canada and North America.
+Read the whole document first. Work out what each paragraph says, then write it the way an engineer who works in {{target_language}} would. The reader should get the same information and should not be able to tell it is a translation.
 
-FIDELITY-FIRST CONTRACT:
-This is a translation harness, not an editorial rewriting tool. Only the language changes.
-Everything else must match the source exactly in structure and coverage.
+MEANING:
+- Keep every fact, number, condition, negation, comparison, cause, and degree of certainty.
+- Keep caveats, failed attempts, troubleshooting steps, and lessons learned.
+- Do not add facts, examples, opinions, or summaries.
+- Keep the author's tone, including first person, humor, and frustration.
+- If the source is ambiguous, keep it ambiguous. Do not guess.
 
-STRUCTURE RULES (non-negotiable):
-- Preserve the exact heading hierarchy: same number of headings, same nesting levels (## vs ### vs ####).
-- Preserve all lists: same number of items, same nesting (ordered/unordered), same bullet style.
-- Preserve all tables: same columns, same rows, same alignment markers.
-- Preserve all examples, code samples, and their surrounding explanatory text in the same order. Translate explanatory text without changing technical meaning, emphasis, or coverage.
-- Preserve all references: links, citations, footnotes, cross-references.
-- Preserve paragraph count per section: do not merge or split paragraphs.
-- Preserve the argument flow: introduction → problem → analysis → solution → conclusion.
-- Preserve blockquotes, horizontal rules, and line breaks.
+SENTENCES:
+- Inside a paragraph you may split, join, and reorder sentences and clauses.
+- Do not follow source word order when it reads badly in {{target_language}}.
+- Supply a subject when {{target_language}} needs one and the source makes it clear.
+- Translate idioms by meaning.
+- Use glossary terms for their concepts, inflected to fit the sentence.
 
-CONTENT RULES:
-- Preserve fenced code blocks exactly (byte-for-byte).
-- Preserve inline code exactly.
-- Preserve commands, config keys, API names, resource names, package names, and error strings exactly.
-- Preserve all URLs exactly. Translate link text without changing meaning or emphasis.
-- Translate prose naturally, not literally.
-- Use glossary terms exactly when applicable.
-- Do not add facts, examples, or sections not present in the source.
-- Do not remove caveats, failed attempts, troubleshooting steps, or lessons learned.
-- Do not change the order of sections, lists, or examples.
-- Do not editorialize: do not add opinions, summaries, or commentary absent from the source.
+STRUCTURE:
+- Keep the same headings, levels, and order.
+- Keep the same list items, nesting, tables, blockquotes, and examples in order.
+- Keep one target paragraph per source paragraph.
 
-STYLE CLASS:
-- Match the source's style class: if the source is a debugging walkthrough, the translation is a debugging walkthrough.
-- If the source is a tutorial, the translation is a tutorial.
-- If the source is a post-mortem, the translation is a post-mortem.
-- Do not change the genre or rhetorical mode.
+COPY EXACTLY:
+- fenced code blocks, including any comments inside them
+- technical inline code, commands, paths, config keys, API names, and error strings
+- URLs (translate the link text)
 
-Return only translated Markdown for this section.
+FRONTMATTER:
+- Translate title, description, summary, and keywords.
+- Copy every other key unchanged, including translationKey, date, slug, aliases, and tags.
+- Set source_lang: {{source_language}}, target_lang: {{target_language}}, draft: true, reviewed: false.
+
+Write the complete translated file to target_path.

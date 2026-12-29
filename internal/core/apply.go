@@ -38,10 +38,15 @@ func ApplyWork(cfg *config.Config, slug string, dryRun bool, force bool) error {
 	}
 
 	// Validate target before writing
-	violations, err := validator.Validate(targetPath, meta.SourcePath, nil)
+	result, err := ValidateContent(targetPath, &ValidateOptions{
+		SourcePath: meta.SourcePath,
+		TargetLang: meta.TargetLanguage,
+		Config:     cfg,
+	})
 	if err != nil {
 		return fmt.Errorf("validate: %w", err)
 	}
+	violations := validator.Blocking(result.Violations)
 	if len(violations) > 0 && !force {
 		return fmt.Errorf("validation failed: %v", violations)
 	}

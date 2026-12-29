@@ -19,7 +19,7 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
-      - run: gofmt -w cmd internal
+      - run: gofmt -w cmd internal prompts
       - run: git diff --exit-code -- '*.go'
       - run: go test ./...
       - run: go build ./cmd/content-i18n

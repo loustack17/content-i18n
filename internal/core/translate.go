@@ -8,13 +8,18 @@ import (
 	"strings"
 
 	"github.com/loustack17/content-i18n/internal/config"
+	"github.com/loustack17/content-i18n/internal/content"
 	"github.com/loustack17/content-i18n/internal/structure"
+	"github.com/loustack17/content-i18n/internal/validator"
+	"github.com/loustack17/content-i18n/prompts"
 )
 
 type PrepareResult struct {
 	Slug        string                         `json:"slug"`
 	Source      string                         `json:"source"`
 	Prompt      string                         `json:"prompt"`
+	Review      string                         `json:"review_prompt"`
+	Polish      string                         `json:"polish_prompt"`
 	Glossary    string                         `json:"glossary"`
 	Style       string                         `json:"style"`
 	Context     string                         `json:"context"`
@@ -28,6 +33,11 @@ func TranslatePrepare(cfg *config.Config, sourceFile string, targetLang string) 
 		return nil, fmt.Errorf("resolve source path: %w", err)
 	}
 
+	targetPath, err := content.TargetPath(cfg, absSource, targetLang)
+	if err != nil {
+		return nil, fmt.Errorf("compute target path: %w", err)
+	}
+
 	slug := SlugFromPath(absSource, cfg.Paths.Source)
 	packet, err := GenerateWorkPacket(cfg, absSource, targetLang)
 	if err != nil {
@@ -37,6 +47,16 @@ func TranslatePrepare(cfg *config.Config, sourceFile string, targetLang string) 
 	sourceData, err := os.ReadFile(absSource)
 	if err != nil {
 		return nil, fmt.Errorf("read source: %w", err)
+	}
+
+	sourceLang := cfg.Project.SourceLanguage
+	reviewPrompt, err := loadPrompt(cfg, "review-translation.md", prompts.Review(sourceLang, targetLang))
+	if err != nil {
+		return nil, err
+	}
+	polishPrompt, err := loadPrompt(cfg, "polish.md", prompts.Polish(sourceLang, targetLang))
+	if err != nil {
+		return nil, err
 	}
 
 	var promptData, glossaryData, styleData, contextData string
@@ -66,11 +86,13 @@ func TranslatePrepare(cfg *config.Config, sourceFile string, targetLang string) 
 		Slug:        slug,
 		Source:      string(sourceData),
 		Prompt:      promptData,
+		Review:      reviewPrompt,
+		Polish:      polishPrompt,
 		Glossary:    glossaryData,
 		Style:       styleData,
 		Context:     contextData,
 		Fingerprint: meta.Fingerprint,
-		TargetPath:  packet.TargetPath,
+		TargetPath:  targetPath,
 	}, nil
 }
 
@@ -112,14 +134,14 @@ func TranslateReview(cfg *config.Config, sourceFile string, targetFile string) (
 
 	sourceData, _ := os.ReadFile(absSource)
 	targetData, _ := os.ReadFile(absTarget)
-	srcWords := len(strings.Fields(string(sourceData)))
-	tgtWords := len(strings.Fields(string(targetData)))
+	srcWords := structure.WordEstimate(structure.Prose(structure.ExtractBody(string(sourceData))))
+	tgtWords := structure.WordEstimate(structure.Prose(structure.ExtractBody(string(targetData))))
 
 	var issues []ReviewIssue
 	for _, v := range result.Violations {
-		severity := "warning"
-		if v.Field == "codeBlocks" || v.Field == "inlineCode" || v.Field == "urls" || v.Field == "structure" {
-			severity = "error"
+		severity := "error"
+		if v.Advisory {
+			severity = "warning"
 		}
 		issues = append(issues, ReviewIssue{
 			Severity:     severity,
@@ -135,17 +157,9 @@ func TranslateReview(cfg *config.Config, sourceFile string, targetFile string) (
 		ratio = fmt.Sprintf("%.0f%%", float64(tgtWords)/float64(srcWords)*100)
 	}
 
-	hasErrors := false
-	for _, iss := range issues {
-		if iss.Severity == "error" {
-			hasErrors = true
-			break
-		}
-	}
-
 	return &ReviewResult{
 		Passed:      result.Passed,
-		ReadyToSync: result.Passed && !hasErrors,
+		ReadyToSync: result.Passed,
 		SourceWords: srcWords,
 		TargetWords: tgtWords,
 		WordRatio:   ratio,
@@ -180,6 +194,7 @@ func TranslateRepair(cfg *config.Config, slug string, content string) (*RepairRe
 
 	opts := &ValidateOptions{
 		SourcePath: meta.SourcePath,
+		TargetLang: meta.TargetLanguage,
 		Config:     cfg,
 	}
 	result, err := ValidateContent(tmpFile, opts)
@@ -190,7 +205,7 @@ func TranslateRepair(cfg *config.Config, slug string, content string) (*RepairRe
 
 	if !result.Passed {
 		var lines []string
-		for _, v := range result.Violations {
+		for _, v := range validator.Blocking(result.Violations) {
 			lines = append(lines, fmt.Sprintf("[%s] %s: %s", v.Field, v.Section, v.Message))
 		}
 		return &RepairResult{

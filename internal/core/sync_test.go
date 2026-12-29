@@ -265,13 +265,7 @@ Queue test content translated.
 func TestSyncStatus_RejectsTargetFailingConfigValidation(t *testing.T) {
 	tmpDir, cfg := setupSyncTest(t)
 
-	glossaryPath := filepath.Join(tmpDir, "glossary.yaml")
-	os.WriteFile(glossaryPath, []byte(`terms:
-  - source: "Kubernetes"
-    target: "Kubernetes"
-`), 0644)
-
-	cfg.Style.Glossary = glossaryPath
+	cfg.Style.BannedWords = []string{"K8s"}
 
 	sourcePath := filepath.Join(tmpDir, "src", "gloss.md")
 	targetPath := filepath.Join(tmpDir, "en", "gloss.md")
@@ -299,6 +293,6 @@ Use K8s for orchestration.
 
 	_, err := core.SyncStatus(cfg, targetPath, sourcePath)
 	if err == nil {
-		t.Fatal("expected error for glossary violation, got nil")
+		t.Fatal("expected error for banned wording, got nil")
 	}
 }

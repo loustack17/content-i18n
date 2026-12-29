@@ -4,6 +4,7 @@
 
 - translate language only
 - preserve structure and technical fidelity
+- Chinese output is Traditional Chinese (`zh-TW`) only; Simplified Chinese is rejected
 - do not summarize, compress, or restructure
 - do not invent facts, examples, or commentary
 - do not fake completion by editing status files manually
@@ -28,11 +29,12 @@ A file is complete only when:
 
 ## Single-file workflow
 
-1. `prepare`
-2. write target
-3. `review`
-4. fix until `ready_to_sync=true`
-5. `sync-status`
+1. prepare
+2. write target to `target_path`, following `prompt`
+3. check meaning against the source with `review_prompt`
+4. polish with `polish_prompt`, then recheck the meaning of changed sentences
+5. review, and fix errors until `ready_to_sync=true` (warnings are suggestions)
+6. sync-status
 
 ## Queue workflow
 

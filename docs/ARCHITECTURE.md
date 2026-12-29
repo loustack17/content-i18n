@@ -67,6 +67,8 @@ init
 source
   -> prepare
   -> external translation or manual edit
+  -> meaning check against source (review_prompt)
+  -> polish (polish_prompt)
   -> review
   -> sync-status
 ```
@@ -106,8 +108,15 @@ A file is complete only when:
 - code block preservation
 - technical inline literal preservation
 - URL preservation
-- glossary and tone rules
+- leftover source language, ignoring code and URLs
+- Simplified Chinese in Chinese targets
 - omission checks
+
+Advisory only, reported as warnings:
+- paragraph count
+- title case, glossary, and tone rules
+
+Meaning is not checked by the validator. `review_prompt` covers it.
 
 ## Queue state
 

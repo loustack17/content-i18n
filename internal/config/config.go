@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 )
@@ -116,6 +117,17 @@ func resolvePaths(cfg *Config, cfgDir string) error {
 	return nil
 }
 
+// validateTargetLanguage allows Chinese output only in Traditional Chinese.
+func validateTargetLanguage(lang string) error {
+	switch lower := strings.ToLower(lang); {
+	case lower == "zh-tw", lower == "zh-hant", lower == "zh-hant-tw":
+		return nil
+	case lower == "zh", strings.HasPrefix(lower, "zh-"):
+		return fmt.Errorf("project.target_languages: %q is not supported, Chinese output must be zh-TW", lang)
+	}
+	return nil
+}
+
 func validate(cfg *Config) error {
 	if cfg.Project.Type == "" {
 		return fmt.Errorf("project.type required")
@@ -125,6 +137,11 @@ func validate(cfg *Config) error {
 	}
 	if len(cfg.Project.TargetLanguages) == 0 {
 		return fmt.Errorf("project.target_languages required")
+	}
+	for _, lang := range cfg.Project.TargetLanguages {
+		if err := validateTargetLanguage(lang); err != nil {
+			return err
+		}
 	}
 	if cfg.Paths.Source == "" {
 		return fmt.Errorf("paths.source required")

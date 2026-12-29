@@ -16,6 +16,7 @@ const AdapterHugo = "hugo"
 type ValidateOptions struct {
 	SourcePath   string
 	GlossaryPath string
+	TargetLang   string
 	Config       *config.Config
 }
 
@@ -53,7 +54,13 @@ func ValidateContent(targetFile string, opts *ValidateOptions) (*ValidateResult,
 		}
 	}
 
+	targetLang := opts.TargetLang
+	if targetLang == "" && opts.Config != nil {
+		targetLang, _ = resolveLanguage(opts.Config, abs)
+	}
+
 	vOpts := &validator.ValidateOptions{
+		TargetLang:   targetLang,
 		GlossaryPath: glossaryPath,
 		BannedWords:  bannedWords,
 		ToneChecks:   toneChecks,
@@ -65,7 +72,7 @@ func ValidateContent(targetFile string, opts *ValidateOptions) (*ValidateResult,
 	}
 
 	return &ValidateResult{
-		Passed:     len(violations) == 0,
+		Passed:     len(validator.Blocking(violations)) == 0,
 		Violations: violations,
 	}, nil
 }

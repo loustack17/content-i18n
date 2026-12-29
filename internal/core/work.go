@@ -10,6 +10,7 @@ import (
 	"github.com/loustack17/content-i18n/internal/config"
 	"github.com/loustack17/content-i18n/internal/content"
 	"github.com/loustack17/content-i18n/internal/structure"
+	"github.com/loustack17/content-i18n/prompts"
 )
 
 type WorkPacket struct {
@@ -58,15 +59,12 @@ func GenerateWorkPacket(cfg *config.Config, sourceFile string, targetLang string
 		return nil, err
 	}
 
-	promptPath := filepath.Join(cfg.ConfigDir, "prompts", "translate-section.md")
-	if _, err := os.Stat(promptPath); err == nil {
-		promptData, err := os.ReadFile(promptPath)
-		if err != nil {
-			return nil, fmt.Errorf("read prompt: %w", err)
-		}
-		if err := os.WriteFile(filepath.Join(workDir, "prompt.md"), promptData, 0644); err != nil {
-			return nil, fmt.Errorf("write prompt: %w", err)
-		}
+	promptData, err := loadPrompt(cfg, "translate-section.md", prompts.Translate(cfg.Project.SourceLanguage, targetLang))
+	if err != nil {
+		return nil, err
+	}
+	if err := os.WriteFile(filepath.Join(workDir, "prompt.md"), []byte(promptData), 0644); err != nil {
+		return nil, fmt.Errorf("write prompt: %w", err)
 	}
 
 	if cfg.Style.Glossary != "" {
@@ -146,14 +144,27 @@ func GenerateWorkPacket(cfg *config.Config, sourceFile string, targetLang string
 	}, nil
 }
 
+// loadPrompt returns prompts/<name> from the consumer repo, or fallback when the
+// consumer does not override it.
+func loadPrompt(cfg *config.Config, name string, fallback string) (string, error) {
+	data, err := os.ReadFile(filepath.Join(cfg.ConfigDir, "prompts", name))
+	if os.IsNotExist(err) {
+		return fallback, nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("read prompt: %w", err)
+	}
+	return string(data), nil
+}
+
 func buildHarnessContext(meta WorkMeta) string {
 	var b strings.Builder
 	b.WriteString("# Translation Harness Context\n\n")
 	b.WriteString("## Hard Contract\n\n")
 	b.WriteString("- Translate language only.\n")
 	b.WriteString("- Preserve structure, content coverage, argument flow, and style class.\n")
-	b.WriteString("- Do not summarize, compress, merge, split, or editorialize.\n")
-	b.WriteString("- The English target must be the same article in another language.\n\n")
+	b.WriteString("- Do not summarize, compress, or editorialize. Sentences may be reshaped inside a paragraph.\n")
+	b.WriteString("- The target must be the same article in another language.\n\n")
 	b.WriteString("## Source Structure Fingerprint\n\n")
 	fmt.Fprintf(&b, "- structure_hash: `%s`\n", meta.StructureHash)
 	fmt.Fprintf(&b, "- H2 headings: %d\n", meta.Fingerprint.H2Count)
@@ -182,7 +193,7 @@ func buildHarnessContext(meta WorkMeta) string {
 	b.WriteString("2. Paragraph count per section matches source.\n")
 	b.WriteString("3. Lists, tables, examples, references, blockquotes, and URLs remain present.\n")
 	b.WriteString("4. Code blocks, inline code, commands, and identifiers remain exact.\n")
-	b.WriteString("5. No Mandarin prose remains in the English target.\n")
+	b.WriteString("5. No untranslated source prose remains in the target.\n")
 	b.WriteString("6. No section is shortened into a summary.\n")
 	b.WriteString("7. Style class matches source.\n")
 	return b.String()

@@ -74,14 +74,16 @@ func (s *Server) handlePrepareTranslation(ctx context.Context, req mcp.CallToolR
 	}
 
 	return jsonResponse(map[string]any{
-		"slug":        result.Slug,
-		"source":      result.Source,
-		"prompt":      result.Prompt,
-		"glossary":    result.Glossary,
-		"style":       result.Style,
-		"context":     result.Context,
-		"fingerprint": result.Fingerprint,
-		"target_path": result.TargetPath,
+		"slug":          result.Slug,
+		"source":        result.Source,
+		"prompt":        result.Prompt,
+		"review_prompt": result.Review,
+		"polish_prompt": result.Polish,
+		"glossary":      result.Glossary,
+		"style":         result.Style,
+		"context":       result.Context,
+		"fingerprint":   result.Fingerprint,
+		"target_path":   result.TargetPath,
 	})
 }
 
