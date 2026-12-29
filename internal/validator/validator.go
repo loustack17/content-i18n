@@ -9,6 +9,7 @@ import (
 
 	"github.com/loustack17/content-i18n/internal/frontmatter"
 	"github.com/loustack17/content-i18n/internal/structure"
+	"github.com/loustack17/content-i18n/internal/taiwan"
 	"gopkg.in/yaml.v3"
 )
 
@@ -102,8 +103,14 @@ func Validate(targetPath string, sourcePath string, opts *ValidateOptions) ([]Vi
 		return nil, fmt.Errorf("parse source frontmatter: %w", err)
 	}
 
-	if sourceDoc.Metadata.TranslationKey != "" && targetDoc.Metadata.TranslationKey != sourceDoc.Metadata.TranslationKey {
-		violations = append(violations, Violation{Field: "translationKey", Section: "header", Message: "translationKey mismatch", SuggestedFix: "set matching translationKey"})
+	// Text copied from the source must be Traditional Chinese in a Chinese target.
+	copied := func(text string) string { return text }
+	if IsChinese(targetLang) {
+		copied = taiwan.Convert
+	}
+
+	if key := copied(sourceDoc.Metadata.TranslationKey); key != "" && targetDoc.Metadata.TranslationKey != key {
+		violations = append(violations, Violation{Field: "translationKey", Section: "header", Message: "translationKey mismatch", SuggestedFix: fmt.Sprintf("set translationKey to %q", key)})
 	}
 
 	if sourceDoc.Metadata.SourceLang != "" && targetDoc.Metadata.SourceLang != sourceDoc.Metadata.SourceLang {
@@ -116,8 +123,8 @@ func Validate(targetPath string, sourcePath string, opts *ValidateOptions) ([]Vi
 		violations = append(violations, Violation{Field: "codeBlocks", Section: "body", Message: fmt.Sprintf("target has %d code blocks, source has %d", len(targetCodeBlocks), len(sourceCodeBlocks)), SuggestedFix: "preserve all code blocks from source"})
 	} else {
 		for i := range sourceCodeBlocks {
-			if strings.TrimSpace(sourceCodeBlocks[i]) != strings.TrimSpace(targetCodeBlocks[i]) {
-				violations = append(violations, Violation{Field: "codeBlocks", Section: "body", Message: fmt.Sprintf("code block %d content differs from source", i+1), SuggestedFix: "restore original code block"})
+			if want := strings.TrimSpace(copied(sourceCodeBlocks[i])); want != strings.TrimSpace(targetCodeBlocks[i]) {
+				violations = append(violations, Violation{Field: "codeBlocks", Section: "body", Message: fmt.Sprintf("code block %d content differs from source", i+1), SuggestedFix: "use exactly this code block:\n" + want})
 				break
 			}
 		}
@@ -135,8 +142,8 @@ func Validate(targetPath string, sourcePath string, opts *ValidateOptions) ([]Vi
 
 	if len(srcTech) == len(tgtTech) {
 		for i := range srcTech {
-			if strings.TrimSpace(srcTech[i]) != strings.TrimSpace(tgtTech[i]) {
-				violations = append(violations, Violation{Field: "inlineCode", Section: "body", Message: fmt.Sprintf("inline code %q changed to %q", srcTech[i], tgtTech[i]), SuggestedFix: "restore original inline code"})
+			if want := copied("`" + strings.TrimSpace(srcTech[i]) + "`"); want != "`"+strings.TrimSpace(tgtTech[i])+"`" {
+				violations = append(violations, Violation{Field: "inlineCode", Section: "body", Message: fmt.Sprintf("inline code %q changed to %q", srcTech[i], tgtTech[i]), SuggestedFix: "use " + want})
 				break
 			}
 		}

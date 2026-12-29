@@ -1,58 +1,14 @@
 package validator
 
 import (
-	_ "embed"
 	"fmt"
 	"strings"
 	"unicode"
-	"unicode/utf8"
 
 	"github.com/loustack17/content-i18n/internal/frontmatter"
 	"github.com/loustack17/content-i18n/internal/structure"
+	"github.com/loustack17/content-i18n/internal/taiwan"
 )
-
-// simplifiedPairs holds one "simplified, traditional" character pair per line.
-// It is derived from OpenCC's STCharacters and TWVariants tables (Apache-2.0,
-// https://github.com/BYVoid/OpenCC), without characters that are also in common
-// use in Traditional Chinese, such as 后, 里, 台, and 只.
-//
-//go:embed simplified.txt
-var simplifiedPairs string
-
-var simplifiedChars = parseSimplifiedPairs(simplifiedPairs)
-
-// simplifiedPhrases catches simplified words made only of characters that are
-// also valid in Traditional Chinese.
-var simplifiedPhrases = []struct{ simplified, traditional string }{
-	{"以后", "以後"}, {"之后", "之後"}, {"然后", "然後"}, {"最后", "最後"},
-	{"后端", "後端"}, {"后面", "後面"}, {"后来", "後來"}, {"前后", "前後"},
-	{"哪里", "哪裡"}, {"云端", "雲端"},
-}
-
-// ToTraditional converts Simplified Chinese forms in short text such as a tag.
-// It works per character, so a character with several traditional forms always
-// gets the most common one.
-func ToTraditional(text string) string {
-	for _, p := range simplifiedPhrases {
-		text = strings.ReplaceAll(text, p.simplified, p.traditional)
-	}
-	return strings.Map(func(r rune) rune {
-		if traditional, ok := simplifiedChars[r]; ok {
-			return traditional
-		}
-		return r
-	}, text)
-}
-
-func parseSimplifiedPairs(data string) map[rune]rune {
-	pairs := make(map[rune]rune)
-	for _, line := range strings.Fields(data) {
-		simplified, size := utf8.DecodeRuneInString(line)
-		traditional, _ := utf8.DecodeRuneInString(line[size:])
-		pairs[simplified] = traditional
-	}
-	return pairs
-}
 
 // Blocking returns the violations that must be fixed before sync.
 func Blocking(violations []Violation) []Violation {
@@ -85,19 +41,8 @@ func checkLanguage(doc frontmatter.Document, targetLang string) []Violation {
 	var violations []Violation
 
 	if IsChinese(targetLang) {
-		prose := doc.Body
-		for _, key := range append([]string{"tags"}, frontmatter.TranslatedKeys...) {
-			if value, ok := doc.RawMeta[key]; ok {
-				prose += "\n" + fmt.Sprint(value)
-			}
-		}
-		if found := checkSimplified(prose, "body"); len(found) > 0 {
-			violations = append(violations, found...)
-		} else if found := checkSimplified(doc.Frontmatter, "header"); len(found) > 0 {
-			// Only keys copied from the source, such as slug and aliases, are left.
-			found[0].Advisory = true
-			violations = append(violations, found...)
-		}
+		violations = append(violations, checkTaiwan(doc.Frontmatter, "header")...)
+		violations = append(violations, checkTaiwan(doc.Body, "body")...)
 	}
 
 	if UsesCJK(targetLang) {
@@ -133,33 +78,24 @@ func cjkLetterRatio(text string) float64 {
 	return float64(cjk) / float64(total)
 }
 
-const maxSimplifiedExamples = 10
+const maxReportedForms = 30
 
-func checkSimplified(content string, section string) []Violation {
-	prose := structure.Prose(content)
-
-	var examples []string
-	seen := make(map[rune]bool)
-	for _, r := range prose {
-		if traditional, ok := simplifiedChars[r]; ok && !seen[r] {
-			seen[r] = true
-			examples = append(examples, fmt.Sprintf("%c→%c", r, traditional))
-		}
-	}
-	for _, p := range simplifiedPhrases {
-		if strings.Contains(prose, p.simplified) {
-			examples = append(examples, p.simplified+"→"+p.traditional)
-		}
-	}
-	if len(examples) == 0 {
-		return nil
+// checkTaiwan rejects Simplified Chinese and terms that are not used in Taiwan.
+func checkTaiwan(text string, section string) []Violation {
+	report := taiwan.Check(text)
+	list := func(forms []string) string {
+		return strings.Join(forms[:min(len(forms), maxReportedForms)], ", ")
 	}
 
-	shown := strings.Join(examples[:min(len(examples), maxSimplifiedExamples)], ", ")
-	return []Violation{{
-		Field:        "language",
-		Section:      section,
-		Message:      fmt.Sprintf("%d Simplified Chinese form(s) found: %s", len(examples), shown),
-		SuggestedFix: "rewrite in Traditional Chinese (Taiwan)",
-	}}
+	var violations []Violation
+	if n := len(report.Simplified); n > 0 {
+		violations = append(violations, Violation{Field: "language", Section: section, Message: fmt.Sprintf("%d Simplified Chinese character(s) found: %s", n, list(report.Simplified)), SuggestedFix: "convert to Traditional Chinese and use Taiwan terms, not a character-by-character conversion"})
+	}
+	if n := len(report.Terms); n > 0 {
+		violations = append(violations, Violation{Field: "language", Section: section, Message: fmt.Sprintf("%d form(s) not used in Taiwan: %s", n, list(report.Terms)), SuggestedFix: "use the Taiwan term"})
+	}
+	if n := len(report.Context); n > 0 {
+		violations = append(violations, Violation{Field: "language", Section: section, Message: fmt.Sprintf("%d term(s) may be mainland usage: %s", n, list(report.Context)), SuggestedFix: "replace only where the Taiwan term fits the meaning", Advisory: true})
+	}
+	return violations
 }

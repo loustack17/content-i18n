@@ -12,6 +12,7 @@ import (
 	"github.com/loustack17/content-i18n/internal/frontmatter"
 	"github.com/loustack17/content-i18n/internal/providers/deepl"
 	"github.com/loustack17/content-i18n/internal/providers/google"
+	"github.com/loustack17/content-i18n/internal/taiwan"
 	"github.com/loustack17/content-i18n/internal/translator"
 	"github.com/loustack17/content-i18n/internal/validator"
 )
@@ -135,9 +136,6 @@ func machineDraft(cfg *config.Config, p NamedProvider, source string, targetLang
 	if err != nil {
 		return "", err
 	}
-	if tags, changed := traditionalTags(doc.RawMeta["tags"]); changed && validator.IsChinese(targetLang) {
-		fields = append(fields, frontmatter.Field{Key: "tags", Value: tags})
-	}
 	if doc.Metadata.SourceLang == "" {
 		fields = append(fields, frontmatter.Field{Key: "source_lang", Value: sourceLang})
 	}
@@ -157,7 +155,11 @@ func machineDraft(cfg *config.Config, p NamedProvider, source string, targetLang
 	if err != nil {
 		return "", err
 	}
-	return "---\n" + header + "\n---\n" + body, nil
+	draft := "---\n" + header + "\n---\n" + body
+	if validator.IsChinese(targetLang) {
+		draft = taiwan.Convert(draft)
+	}
+	return draft, nil
 }
 
 func translateFields(p NamedProvider, doc frontmatter.Document, sourceLang, targetLang string) ([]frontmatter.Field, error) {
@@ -187,26 +189,6 @@ func translateFields(p NamedProvider, doc frontmatter.Document, sourceLang, targ
 		fields = append(fields, field)
 	}
 	return fields, nil
-}
-
-// traditionalTags converts Simplified Chinese tags and reports whether any
-// changed. Tags are otherwise copied from the source.
-func traditionalTags(value any) (any, bool) {
-	switch v := value.(type) {
-	case string:
-		converted := validator.ToTraditional(v)
-		return converted, converted != v
-	case []any:
-		changed := false
-		out := make([]any, len(v))
-		for i, item := range v {
-			var itemChanged bool
-			out[i], itemChanged = traditionalTags(item)
-			changed = changed || itemChanged
-		}
-		return out, changed
-	}
-	return value, false
 }
 
 func checkDraft(cfg *config.Config, entry QueueEntry, draftPath string) error {
