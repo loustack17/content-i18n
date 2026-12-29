@@ -110,7 +110,8 @@ A file is complete only when:
 - technical inline literal preservation
 - URL preservation
 - leftover source language, ignoring code and URLs
-- Simplified Chinese in Chinese targets: body, title, description, summary, keywords, and tags (other frontmatter keys only warn)
+- Simplified Chinese in Chinese targets, in every frontmatter field, the body, and code; only URLs and link targets are exempt
+- terms not used in Taiwan (`internal/taiwan/terms.txt`); terms that depend on context only warn
 - omission checks
 
 Advisory only, reported as warnings:

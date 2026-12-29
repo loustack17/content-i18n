@@ -3,6 +3,8 @@ package validator
 import (
 	"strings"
 	"testing"
+
+	"github.com/loustack17/content-i18n/internal/taiwan"
 )
 
 const zhHeader = "---\ntitle: 部署服務\ndraft: true\nsource_lang: en\ntarget_lang: zh-TW\n---\n"
@@ -31,20 +33,13 @@ func TestLanguage_TraditionalChineseTargetPasses(t *testing.T) {
 func TestLanguage_SimplifiedChineseRejected(t *testing.T) {
 	for _, body := range []string{"我们手动部署软件。", "我們手動部署，然后回滾。", "我們手動部署這个服務。"} {
 		v := blockingFor(t, zhHeader+body+"\n", "")
-		if len(v) != 1 || !strings.Contains(v[0].Message, "Simplified") {
+		if len(v) != 1 || v[0].Field != "language" {
 			t.Fatalf("%s: expected one Simplified violation, got %v", body, v)
 		}
 	}
 	title := strings.Replace(zhHeader, "部署服務", "部署服务", 1)
 	if v := blockingFor(t, title+"我們手動部署。\n", ""); len(v) != 1 {
 		t.Fatalf("expected Simplified title to be rejected, got %v", v)
-	}
-}
-
-func TestLanguage_SimplifiedAllowedOnlyInCode(t *testing.T) {
-	body := "我們手動部署，看到 `错误` 就停止。\n\n```bash\n# 登录\n```\n"
-	if v := blockingFor(t, zhHeader+body, ""); len(v) != 0 {
-		t.Fatalf("unexpected violations: %v", v)
 	}
 }
 
@@ -107,31 +102,29 @@ func TestLanguage_FenceOnListItemLine(t *testing.T) {
 	}
 }
 
-func TestLanguage_SimplifiedInPreservedMetadataIsAdvisory(t *testing.T) {
-	header := strings.Replace(zhHeader, "draft: true\n", "draft: true\ntranslationKey: 软件安装\naliases: [/软件]\n", 1)
-	target := writeTemp(t, "target.md", header+"我們手動部署。\n")
-	v, err := Validate(target, "", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(v) != 1 || !v[0].Advisory {
-		t.Fatalf("expected one advisory finding, got %v", v)
-	}
-	header = strings.Replace(zhHeader, "draft: true\n", "draft: true\nkeywords: [软件]\n", 1)
-	if v := blockingFor(t, header+"我們手動部署。\n", ""); len(v) != 1 {
-		t.Fatalf("Simplified in a translated field must block, got %v", v)
+func TestLanguage_SimplifiedBlocksEverywhere(t *testing.T) {
+	for _, field := range []string{"tags: [软件]", "categories: [软件]", "translationKey: 软件", "aliases: [/软件]", "series: 軟件"} {
+		header := strings.Replace(zhHeader, "draft: true\n", "draft: true\n"+field+"\n", 1)
+		if v := blockingFor(t, header+"我們手動部署。\n", ""); len(v) != 1 {
+			t.Errorf("%s: expected one blocking violation, got %v", field, v)
+		}
+		if v := blockingFor(t, taiwan.Convert(header)+"我們手動部署。\n", ""); len(v) != 0 {
+			t.Errorf("%s: converted field must pass, got %v", field, v)
+		}
 	}
 }
 
-func TestLanguage_SimplifiedTagsBlock(t *testing.T) {
-	header := strings.Replace(zhHeader, "draft: true\n", "draft: true\ntags: [软件, Go]\n", 1)
-	if v := blockingFor(t, header+"我們手動部署。\n", ""); len(v) != 1 || !strings.Contains(v[0].Message, "软→軟") {
-		t.Fatalf("Simplified tags must block, got %v", v)
+func TestLanguage_CopiedTextMustBeConverted(t *testing.T) {
+	copied := "\n```sh\n# 先安装软件\nrun\n```\n\n`run(软件)`\n"
+	source := "---\ntitle: Deploy\nsource_lang: en\ntranslationKey: 软件\n---\nWe deploy it by hand.\n" + copied
+	header := strings.Replace(zhHeader, "draft: true\n", "draft: true\ntranslationKey: 軟體\n", 1)
+	if v := blockingFor(t, header+"我們手動部署這個服務。\n"+taiwan.Convert(copied), source); len(v) != 0 {
+		t.Fatalf("converted code must pass, got %v", v)
 	}
-	if v := blockingFor(t, ToTraditional(header)+"我們手動部署。\n", ""); len(v) != 0 {
-		t.Fatalf("converted tags must pass, got %v", v)
+	if v := blockingFor(t, header+"我們手動部署這個服務。\n"+copied, source); len(v) == 0 {
+		t.Fatal("Simplified Chinese in code must block")
 	}
-	if got := ToTraditional("云端后端 开发 Go"); got != "雲端後端 開發 Go" {
-		t.Fatalf("got %q", got)
+	if v := blockingFor(t, header+"我們手動部署這個服務。\n"+strings.Replace(taiwan.Convert(copied), "run\n", "ran\n", 1), source); len(v) != 1 {
+		t.Fatalf("other code changes must still block, got %v", v)
 	}
 }

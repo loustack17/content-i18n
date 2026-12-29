@@ -4,7 +4,7 @@
 
 - translate language only
 - preserve structure and technical fidelity
-- Chinese output is Traditional Chinese (`zh-TW`) only; Simplified Chinese is rejected
+- Chinese output is Traditional Chinese (`zh-TW`) only; Simplified Chinese is rejected in every field, the body, and code; use Taiwan terms
 - do not summarize, compress, or restructure
 - do not invent facts, examples, or commentary
 - do not fake completion by editing status files manually

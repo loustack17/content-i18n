@@ -103,7 +103,7 @@ content-i18n translate-batch --config content-i18n.yaml --provider auto
 ```
 
 - `auto` tries `default_provider`, then `fallback_providers`, in order. It moves on when a provider fails, runs out of quota, or returns text that fails validation. `ai-harness` is skipped. With no machine provider configured it tries `deepl`, then `google`.
-- Code, inline code, and URLs are never translated. Only `title`, `description`, `summary`, and `keywords` are translated in the frontmatter. For Chinese targets, Simplified characters in `tags` are converted to Traditional.
+- Code, inline code, and URLs are never translated. Only `title`, `description`, `summary`, and `keywords` are translated in the frontmatter. For Chinese targets, the whole draft, including all frontmatter fields and code, is converted to Traditional Chinese with Taiwan terms. URLs and link targets are kept.
 - An existing target is kept unless you pass `--overwrite`.
 - A target is written only after validation passes. A rejected draft stays in `work/<slug>/machine-draft.<lang>.md`.
 - Results are marked `translation_quality: machine_draft`. Find them later with `grep -rl "translation_quality: machine_draft" <target dir>`.
