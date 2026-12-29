@@ -29,6 +29,21 @@ var simplifiedPhrases = []struct{ simplified, traditional string }{
 	{"哪里", "哪裡"}, {"云端", "雲端"},
 }
 
+// ToTraditional converts Simplified Chinese forms in short text such as a tag.
+// It works per character, so a character with several traditional forms always
+// gets the most common one.
+func ToTraditional(text string) string {
+	for _, p := range simplifiedPhrases {
+		text = strings.ReplaceAll(text, p.simplified, p.traditional)
+	}
+	return strings.Map(func(r rune) rune {
+		if traditional, ok := simplifiedChars[r]; ok {
+			return traditional
+		}
+		return r
+	}, text)
+}
+
 func parseSimplifiedPairs(data string) map[rune]rune {
 	pairs := make(map[rune]rune)
 	for _, line := range strings.Fields(data) {
@@ -55,22 +70,23 @@ func hasLangPrefix(lang, prefix string) bool {
 	return lang == prefix || strings.HasPrefix(lang, prefix+"-")
 }
 
-func isChinese(lang string) bool { return hasLangPrefix(lang, "zh") }
+// IsChinese reports whether lang is a Chinese language tag.
+func IsChinese(lang string) bool { return hasLangPrefix(lang, "zh") }
 
 // isEnglish treats an unknown language as English, the default target.
 func isEnglish(lang string) bool { return lang == "" || hasLangPrefix(lang, "en") }
 
 // UsesCJK reports whether text in lang is expected to contain CJK characters.
 func UsesCJK(lang string) bool {
-	return isChinese(lang) || hasLangPrefix(lang, "ja") || hasLangPrefix(lang, "ko")
+	return IsChinese(lang) || hasLangPrefix(lang, "ja") || hasLangPrefix(lang, "ko")
 }
 
 func checkLanguage(doc frontmatter.Document, targetLang string) []Violation {
 	var violations []Violation
 
-	if isChinese(targetLang) {
+	if IsChinese(targetLang) {
 		prose := doc.Body
-		for _, key := range frontmatter.TranslatedKeys {
+		for _, key := range append([]string{"tags"}, frontmatter.TranslatedKeys...) {
 			if value, ok := doc.RawMeta[key]; ok {
 				prose += "\n" + fmt.Sprint(value)
 			}

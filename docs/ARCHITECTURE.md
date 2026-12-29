@@ -110,7 +110,7 @@ A file is complete only when:
 - technical inline literal preservation
 - URL preservation
 - leftover source language, ignoring code and URLs
-- Simplified Chinese in Chinese targets
+- Simplified Chinese in Chinese targets: body, title, description, summary, keywords, and tags (other frontmatter keys only warn)
 - omission checks
 
 Advisory only, reported as warnings:

@@ -147,3 +147,22 @@ func TestOpenProviders_MissingCredentials(t *testing.T) {
 		t.Fatalf("got %v, %v, %v", providers, warnings, err)
 	}
 }
+
+func TestMachine_ConvertsSimplifiedTagsForChineseTargets(t *testing.T) {
+	cfg, _ := setupMachine(t)
+	cfg.Project.SourceLanguage = "en"
+	machine := NamedProvider{"deepl", &fakeMachine{replace: strings.NewReplacer("Deploy", "部署")}}
+	source := "---\ntitle: Deploy\ntags: [软件开发, Go]\naliases: [/软件]\n---\nDeploy\n"
+
+	zh, err := machineDraft(cfg, machine, source, "zh-TW")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(zh, "tags: [軟件開發, Go]\naliases: [/软件]\n") {
+		t.Fatalf("expected Traditional tags and untouched aliases, got:\n%s", zh)
+	}
+	ja, err := machineDraft(cfg, machine, source, "ja")
+	if err != nil || !strings.Contains(ja, "tags: [软件开发, Go]\n") {
+		t.Fatalf("other targets must keep tags, got %v:\n%s", err, ja)
+	}
+}
