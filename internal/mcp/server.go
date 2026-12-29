@@ -4,6 +4,7 @@ import (
 	"github.com/mark3labs/mcp-go/server"
 
 	"github.com/loustack17/content-i18n/internal/config"
+	"github.com/loustack17/content-i18n/internal/version"
 )
 
 type Server struct {
@@ -15,7 +16,7 @@ type Server struct {
 func NewServer(cfg *config.Config, configPath string) *Server {
 	s := server.NewMCPServer(
 		"content-i18n",
-		"0.1.0",
+		version.Version(),
 		server.WithToolCapabilities(true),
 		server.WithResourceCapabilities(true, true),
 	)

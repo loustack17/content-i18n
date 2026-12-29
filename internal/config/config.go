@@ -31,10 +31,7 @@ type PathsConfig struct {
 }
 
 type AdapterConfig struct {
-	Name                  string `yaml:"name" json:"name"`
-	Mode                  string `yaml:"mode" json:"mode"`
-	PreserveRelativePaths bool   `yaml:"preserve_relative_paths" json:"preserve_relative_paths"`
-	TranslationKey        string `yaml:"translation_key" json:"translation_key"`
+	Name string `yaml:"name" json:"name"`
 }
 
 type URLPolicyConfig struct {
@@ -45,23 +42,12 @@ type URLPolicyConfig struct {
 type RuntimeTranslationConfig struct {
 	Enabled            bool     `yaml:"enabled" json:"enabled"`
 	Route              string   `yaml:"route" json:"route"`
-	QueryParam         string   `yaml:"query_param" json:"query_param"`
 	CanonicalLanguages []string `yaml:"canonical_languages" json:"canonical_languages"`
 }
 
 type TranslationConfig struct {
-	DefaultProvider   string       `yaml:"default_provider" json:"default_provider"`
-	FallbackProviders []string     `yaml:"fallback_providers" json:"fallback_providers"`
-	Output            OutputConfig `yaml:"output" json:"output"`
-}
-
-type OutputConfig struct {
-	Draft                   bool `yaml:"draft" json:"draft"`
-	Reviewed                bool `yaml:"reviewed" json:"reviewed"`
-	PreserveCodeBlocks      bool `yaml:"preserve_code_blocks" json:"preserve_code_blocks"`
-	PreserveInlineCode      bool `yaml:"preserve_inline_code" json:"preserve_inline_code"`
-	PreserveFrontmatterKeys bool `yaml:"preserve_frontmatter_keys" json:"preserve_frontmatter_keys"`
-	PreserveLinks           bool `yaml:"preserve_links" json:"preserve_links"`
+	DefaultProvider   string   `yaml:"default_provider" json:"default_provider"`
+	FallbackProviders []string `yaml:"fallback_providers" json:"fallback_providers"`
 }
 
 type StyleConfig struct {

@@ -28,7 +28,6 @@ var commands = []command{
 	{"validate-site", runValidateSite},
 	{"prepare", runPrepare},
 	{"review", runReview},
-	{"repair-plan", runRepairPlan},
 	{"next", runNext},
 	{"batch-status", runBatchStatus},
 	{"sync-status", runSyncStatus},

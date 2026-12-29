@@ -25,7 +25,7 @@ type ApplyResult struct {
 // ApplyWork validates work/<slug>/target.md and writes it to its target path. The
 // result is also returned with an error that follows a forced override.
 func ApplyWork(cfg *config.Config, slug string, dryRun bool, force bool) (*ApplyResult, error) {
-	dir := filepath.Join("work", slug)
+	dir := workDir(slug)
 	metaData, err := os.ReadFile(filepath.Join(dir, "meta.json"))
 	if err != nil {
 		return nil, fmt.Errorf("read meta: %w", err)

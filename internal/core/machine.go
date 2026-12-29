@@ -55,7 +55,7 @@ func translateByMachine(cfg *config.Config, entry FileInfo, machines []providers
 		return "", fmt.Errorf("read source: %w", err)
 	}
 
-	draftPath := filepath.Join(workDir(cfg, entry.SourcePath), "machine-draft."+entry.Language+".md")
+	draftPath := filepath.Join(workDir(workSlug(cfg, entry.SourcePath, entry.Language)), "machine-draft.md")
 	var failures []string
 	for _, p := range machines {
 		draft, err := machineDraft(cfg, p, string(source), entry.Language)

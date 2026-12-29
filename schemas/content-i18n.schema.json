@@ -52,20 +52,6 @@
           "type": "string",
           "description": "Adapter name. Must match a built-in or registered adapter.",
           "examples": ["hugo", "generic-markdown"]
-        },
-        "mode": {
-          "type": "string",
-          "description": "Adapter mode. Examples: content_directory, page_bundle, flat.",
-          "examples": ["content_directory", "page_bundle", "flat"]
-        },
-        "preserve_relative_paths": {
-          "type": "boolean",
-          "default": true,
-          "description": "Keep relative directory structure when writing targets."
-        },
-        "translation_key": {
-          "type": "string",
-          "description": "Frontmatter key used to link translated pages."
         }
       }
     },
@@ -94,37 +80,6 @@
           "items": { "type": "string" },
           "default": [],
           "description": "Ordered list of fallback providers."
-        },
-        "output": {
-          "type": "object",
-          "properties": {
-            "draft": {
-              "type": "boolean",
-              "default": true,
-              "description": "Mark translated output as draft."
-            },
-            "reviewed": {
-              "type": "boolean",
-              "default": false,
-              "description": "Mark translated output as reviewed."
-            },
-            "preserve_code_blocks": {
-              "type": "boolean",
-              "default": true
-            },
-            "preserve_inline_code": {
-              "type": "boolean",
-              "default": true
-            },
-            "preserve_frontmatter_keys": {
-              "type": "boolean",
-              "default": true
-            },
-            "preserve_links": {
-              "type": "boolean",
-              "default": true
-            }
-          }
         }
       }
     },

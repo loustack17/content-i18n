@@ -13,9 +13,9 @@ import (
 )
 
 // WorkPacket is what a translator needs for one source file. It is also written
-// to Dir, except for empty parts.
+// to work/<slug>, except for empty parts.
 type WorkPacket struct {
-	Dir         string
+	Slug        string
 	Source      string
 	Prompt      string
 	Glossary    string
@@ -27,24 +27,23 @@ type WorkPacket struct {
 type WorkMeta struct {
 	SourcePath     string                         `json:"source_path"`
 	TargetLanguage string                         `json:"target_language"`
-	Provider       string                         `json:"provider,omitempty"`
 	StructureHash  string                         `json:"structure_hash"`
 	Fingerprint    structure.StructureFingerprint `json:"fingerprint"`
 	Headings       []string                       `json:"headings"`
 	URLs           []string                       `json:"urls"`
 }
 
-func SlugFromPath(sourcePath string, sourceRoot string) string {
-	rel, err := filepath.Rel(sourceRoot, sourcePath)
+// workSlug names the work directory of one source file in one target language.
+func workSlug(cfg *config.Config, sourcePath string, lang string) string {
+	rel, err := filepath.Rel(cfg.Paths.Source, sourcePath)
 	if err != nil {
 		rel = sourcePath
 	}
-	rel = strings.TrimSuffix(rel, ".md")
-	return strings.ReplaceAll(rel, string(filepath.Separator), "-")
+	return filepath.ToSlash(strings.TrimSuffix(rel, ".md")) + "." + lang
 }
 
-func workDir(cfg *config.Config, sourcePath string) string {
-	return filepath.Join("work", SlugFromPath(sourcePath, cfg.Paths.Source))
+func workDir(slug string) string {
+	return filepath.Join("work", filepath.FromSlash(slug))
 }
 
 func GenerateWorkPacket(cfg *config.Config, sourceFile string, targetLang string) (*WorkPacket, error) {
@@ -69,7 +68,6 @@ func GenerateWorkPacket(cfg *config.Config, sourceFile string, targetLang string
 	meta := WorkMeta{
 		SourcePath:     sourceFile,
 		TargetLanguage: targetLang,
-		Provider:       "manual",
 		StructureHash:  fp.Hash,
 		Fingerprint:    fp.Fingerprint,
 		Headings:       structure.ExtractHeadings(string(source)),
@@ -81,7 +79,7 @@ func GenerateWorkPacket(cfg *config.Config, sourceFile string, targetLang string
 	}
 
 	packet := &WorkPacket{
-		Dir:         workDir(cfg, sourceFile),
+		Slug:        workSlug(cfg, sourceFile, targetLang),
 		Source:      string(source),
 		Prompt:      prompt,
 		Glossary:    glossary,
@@ -89,6 +87,7 @@ func GenerateWorkPacket(cfg *config.Config, sourceFile string, targetLang string
 		Context:     buildHarnessContext(meta),
 		Fingerprint: fp.Fingerprint,
 	}
+	dir := workDir(packet.Slug)
 	for _, file := range []struct{ name, text string }{
 		{"source.md", packet.Source},
 		{"prompt.md", packet.Prompt},
@@ -100,12 +99,12 @@ func GenerateWorkPacket(cfg *config.Config, sourceFile string, targetLang string
 		if file.text == "" {
 			continue
 		}
-		if err := writeFile(filepath.Join(packet.Dir, file.name), file.text); err != nil {
+		if err := writeFile(filepath.Join(dir, file.name), file.text); err != nil {
 			return nil, err
 		}
 	}
 
-	targetPath := filepath.Join(packet.Dir, "target.md")
+	targetPath := filepath.Join(dir, "target.md")
 	if _, err := os.Stat(targetPath); os.IsNotExist(err) {
 		if err := writeFile(targetPath, ""); err != nil {
 			return nil, err

@@ -83,8 +83,8 @@ draft: true
 		t.Fatal(err)
 	}
 
-	if result.Slug != "test" {
-		t.Fatalf("expected slug 'test', got %q", result.Slug)
+	if result.Slug != "test.en" {
+		t.Fatalf("expected slug 'test.en', got %q", result.Slug)
 	}
 	if !strings.Contains(result.Source, "標題一") {
 		t.Fatal("expected source content")
