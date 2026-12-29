@@ -66,9 +66,7 @@ func (s *Server) readStyleFile(uri, path, label string) ([]mcp.ResourceContents,
 	if path == "" {
 		return nil, fmt.Errorf("no %s configured", label)
 	}
-	if !filepath.IsAbs(path) {
-		path = filepath.Join(s.cfg.ConfigDir, path)
-	}
+	path = s.cfg.Resolve(path)
 	return readResource(uri, "application/yaml", path)
 }
 
@@ -97,18 +95,12 @@ func (s *Server) handlePostResource(ctx context.Context, req mcp.ReadResourceReq
 		return nil, fmt.Errorf("unknown language: %s", lang)
 	}
 
-	if !filepath.IsAbs(targetDir) {
-		targetDir = filepath.Join(s.cfg.ConfigDir, targetDir)
-	}
-
+	targetDir = s.cfg.Resolve(targetDir)
 	fullPath := filepath.Join(targetDir, path)
-	cleanPath := filepath.Clean(fullPath)
-	cleanTargetDir := filepath.Clean(targetDir)
-
-	rel, err := filepath.Rel(cleanTargetDir, cleanPath)
+	rel, err := filepath.Rel(targetDir, fullPath)
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 		return nil, fmt.Errorf("path traversal detected: %s", path)
 	}
 
-	return readResource(uri, "text/markdown", cleanPath)
+	return readResource(uri, "text/markdown", fullPath)
 }
